@@ -1,3 +1,4 @@
+export type ProjectedMarker = {placeId:string;x:number;y:number;distance:number;visible:boolean};
 import {createWalkController} from './walk-controller';
 import type {Navigation} from './walk-geometry';
 export type ViewerProgress = { phase: 'download' | 'parse' | 'ready'; percent?: number };
@@ -19,7 +20,7 @@ export type ViewerScene = {
   navigation?: Navigation;
   markers?: {placeId:string;position:Vec3;enabled?:boolean;minDistance?:number;maxDistance?:number}[];
   onCamera?: (state:{camera:Vec3;target:Vec3})=>void;
-  onMarkers?: (markers:{placeId:string;x:number;y:number;visible:boolean}[])=>void;
+  onMarkers?: (markers:ProjectedMarker[])=>void;
   onMetrics?: (metrics: ViewerMetrics) => void;
   onError?: (message: string) => void;
   signal?: AbortSignal;
@@ -156,7 +157,16 @@ export async function createSplatViewer(canvas: HTMLCanvasElement, scene: Viewer
     camera.setPosition(position); camera.lookAt(target);
     if(scene.markers?.length && scene.onMarkers){
       const width=canvas.clientWidth,height=canvas.clientHeight;
-      scene.onMarkers(scene.markers.map(m=>{const world=new pc.Vec3(...m.position),screen=camera.camera!.worldToScreen(world);return {placeId:m.placeId,x:screen.x,y:screen.y,visible:m.enabled!==false&&world.distance(position)>=(m.minDistance??0)&&world.distance(position)<=(m.maxDistance??Infinity)&&world.clone().sub(position).dot(camera.forward)>0&&screen.x>=0&&screen.y>=0&&screen.x<=width&&screen.y<=height};}));
+      scene.onMarkers(scene.markers.map(marker => {
+        const world = new pc.Vec3(...marker.position);
+        const screen = camera.camera!.worldToScreen(world);
+        const distance = world.distance(position);
+        const visible = marker.enabled !== false
+          && distance >= (marker.minDistance ?? 0) && distance <= (marker.maxDistance ?? Infinity)
+          && world.sub(position).dot(camera.forward) > 0
+          && screen.x >= 0 && screen.y >= 0 && screen.x <= width && screen.y <= height;
+        return {placeId:marker.placeId,x:screen.x,y:screen.y,distance,visible};
+      }));
     }
     scene.onCamera?.({camera:[position.x,position.y,position.z],target:[target.x,target.y,target.z]});
     if (!readyAt || document.hidden || dt <= 0) { lowSeconds = 0; return; }
@@ -230,7 +240,7 @@ export async function createSplatViewer(canvas: HTMLCanvasElement, scene: Viewer
       setCameraOptions(o){Object.assign(scene,o);camera.camera!.fov=o.fov;},
       project(p){const v=new pc.Vec3(...p),screen=camera.camera!.worldToScreen(v);return {x:screen.x,y:screen.y,visible:v.clone().sub(camera.getPosition()).dot(camera.forward)>0};},
       goToView(position, nextTarget) { if(walk) walk.goToView(position,nextTarget); else {desired.set(...position); target.set(...nextTarget); syncOrbit();} },
-      stopMotion(){walk?.stop();pointers.clear();},
+      stopMotion(){walk?.stop();pointers.clear();if(!walk){desired.copy(camera.getPosition());syncOrbit();}},
       setMove(x,z){walk?.setMove(x,z);},
       setPaused(value){walk?.setPaused(value);},
       setQuality(scale) { app.graphicsDevice.maxPixelRatio = Math.max(0.5, Math.min(1.5, scale)); resize(); },

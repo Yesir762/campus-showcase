@@ -1,4 +1,5 @@
 import vinext from "vinext";
+import { createHash } from "node:crypto";
 import { defineConfig } from "vite";
 import hostingConfig from "./.openai/hosting.json";
 import { readExecutionProfile } from "./scripts/execution-profile.mjs";
@@ -50,8 +51,12 @@ export default defineConfig(async ({ command }) => {
 
   // Wrangler snapshots its log path while the Cloudflare plugin is imported.
   const { cloudflare } = await import("@cloudflare/vite-plugin");
+  const localStateDir = command === "serve" ? process.env.CAMPUS_LOCAL_STATE_DIR : undefined;
 
   return {
+    ...(localStateDir
+      ? { cacheDir: `node_modules/.vite/campus-${createHash("sha256").update(localStateDir).digest("hex").slice(0, 16)}` }
+      : {}),
     server: {
       ...(managedLinux
         ? { host: "0.0.0.0", allowedHosts: ["terminal.local"] }
@@ -67,6 +72,7 @@ export default defineConfig(async ({ command }) => {
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         inspectorPort: false,
+        ...(localStateDir ? { persistState: { path: localStateDir } } : {}),
         config: {
           ...localBindingConfig,
           ...(command === "serve"

@@ -1,0 +1,81 @@
+# =============================================================================
+#  云漫武理 · 国内入口（Caddy 版，与 nginx 二选一）
+#  安装位置：/etc/caddy/Caddyfile
+#  自动申请并续期证书；若 80 端口被占用需改用 DNS-01
+# =============================================================================
+
+{
+	email ops@example.com
+	admin off
+}
+
+__PUBLIC_HOST__ {
+	encode zstd gzip
+
+	# --- 跨站写请求：只放行公开域名与源站域名，其余直接 403 ---
+	# 等价于源站 assertOrigin()，没有关闭校验
+	@bad_origin {
+		method POST PUT DELETE PATCH
+		not header Origin https://__PUBLIC_HOST__
+		not header Origin https://__ORIGIN_HOST__
+	}
+	respond @bad_origin 403
+
+	# --- 后台接口：不缓存，流式，Origin 归一化为源站域名 ---
+	handle /api/admin/* {
+		reverse_proxy https://__ORIGIN_HOST__ {
+			header_up Host __ORIGIN_HOST__
+			header_up Origin https://__ORIGIN_HOST__
+			header_up X-Forwarded-Proto https
+			flush_interval -1
+			transport http {
+				tls
+				tls_server_name __ORIGIN_HOST__
+				keepalive 64
+			}
+		}
+	}
+
+	# --- 资源库：不缓存，透传 Range ---
+	handle /api/assets/* {
+		reverse_proxy https://__ORIGIN_HOST__ {
+			header_up Host __ORIGIN_HOST__
+			header_up X-Forwarded-Proto https
+			transport http {
+				tls
+				tls_server_name __ORIGIN_HOST__
+				keepalive 64
+			}
+		}
+	}
+
+	# --- 其余接口 ---
+	handle /api/* {
+		reverse_proxy https://__ORIGIN_HOST__ {
+			header_up Host __ORIGIN_HOST__
+			header_up X-Forwarded-Proto https
+			transport http {
+				tls
+				tls_server_name __ORIGIN_HOST__
+				keepalive 64
+			}
+		}
+	}
+
+	# --- 页面与静态资源 ---
+	handle {
+		reverse_proxy https://__ORIGIN_HOST__ {
+			header_up Host __ORIGIN_HOST__
+			header_up X-Forwarded-Proto https
+			transport http {
+				tls
+				tls_server_name __ORIGIN_HOST__
+				keepalive 64
+			}
+		}
+	}
+
+	header {
+		-X-Powered-By
+	}
+}

@@ -128,6 +128,7 @@ const SWAP_SPREAD = 420;
 const TO_RAD = Math.PI / 180;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const cssNumber = value => Number(value.toPrecision(6));
 const wrap = degrees => ((((degrees + 180) % 360) + 360) % 360) - 180;
 const easeOut = t => 1 - Math.pow(1 - t, 4);
 const easeOutQuint = t => 1 - Math.pow(1 - t, 5);
@@ -248,8 +249,8 @@ const CircularCarousel = ({
       const turn = ((layout.inward ? -alpha : alpha) * 180) / Math.PI;
       const move =
         axis === 'x'
-          ? `translate3d(0px, ${shift}px, ${depth}px) rotateX(${-turn}deg)`
-          : `translate3d(${shift}px, 0px, ${depth}px) rotateY(${turn}deg)`;
+          ? `translate3d(0px, ${cssNumber(shift)}px, ${cssNumber(depth)}px) rotateX(${cssNumber(-turn)}deg)`
+          : `translate3d(${cssNumber(shift)}px, 0px, ${cssNumber(depth)}px) rotateY(${cssNumber(turn)}deg)`;
       return { index, total, start, end, size: end - start, move };
     });
   }, [along, axis, curveValue, layout.inward, radius]);
@@ -846,16 +847,19 @@ const CircularCarousel = ({
       axis === 'x'
         ? `${first ? r : 0} ${first ? r : 0} ${last ? r : 0} ${last ? r : 0}`
         : `${first ? r : 0} ${last ? r : 0} ${last ? r : 0} ${first ? r : 0}`;
-    const offset = back ? along - tile.end : tile.start;
-    const size = tile.size;
+    // Keep server-rendered dimensions within the browser's CSS serialization precision.
+    const offset = cssNumber(back ? along - tile.end : tile.start);
+    const size = cssNumber(tile.size);
+    const width = cssNumber(cardW);
+    const height = cssNumber(cardH);
     const box =
       axis === 'x'
-        ? { left: -cardW / 2, top: -size / 2, width: cardW, height: size }
-        : { left: -size / 2, top: -cardH / 2, width: size, height: cardH };
+        ? { left: cssNumber(-cardW / 2), top: cssNumber(-tile.size / 2), width, height: size }
+        : { left: cssNumber(-tile.size / 2), top: cssNumber(-cardH / 2), width: size, height };
     const photoStyle =
       axis === 'x'
-        ? { left: 0, top: -offset, width: cardW, height: cardH }
-        : { left: -offset, top: 0, width: cardW, height: cardH };
+        ? { left: 0, top: -offset, width, height }
+        : { left: -offset, top: 0, width, height };
     const flip = axis === 'x' ? ' rotateX(180deg)' : ' rotateY(180deg)';
     const gone = leaving?.items[index];
     return (
@@ -867,7 +871,7 @@ const CircularCarousel = ({
       >
         <div
           className="circular-carousel__frame"
-          style={{ height: axis === 'x' ? size : cardH, borderRadius: frameRadius }}
+          style={{ height: axis === 'x' ? size : height, borderRadius: frameRadius }}
         >
           <img
             className="circular-carousel__photo"

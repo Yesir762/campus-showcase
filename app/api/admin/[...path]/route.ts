@@ -40,6 +40,11 @@ async function route(req:Request,{params}:{params:Promise<{path:string[]}>}){
   }
   const user=await authenticate(req);
   if(action==='me'&&method==='GET')return json(user);
+  if(action==='upload-fingerprint'&&method==='POST'){
+   const {fingerprint}=await body(req);
+   if(typeof fingerprint!=='string'||!fingerprint)throw new HttpError(400,'缺少上传指纹数据');
+   return json({hash:await digest(fingerprint)});
+  }
   if(action==='logout'&&method==='POST'){const token=req.headers.get('cookie')?.match(/(?:^|;\s*)campus_admin=([^;]+)/)?.[1];if(token)await run('DELETE FROM admin_sessions WHERE id=?',await digest(token));return json({ok:true},200,{'Set-Cookie':cookie(req,'',0)});}
   if(action==='password'&&method==='POST'){
    const input=await body(req),a=await one<{password:string}>('SELECT password FROM admins WHERE id=?',user.id);

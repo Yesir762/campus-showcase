@@ -51,5 +51,8 @@ tsconfig.tsbuildinfo
 /public/models/**/streamed/
 
 /.dev.vars
+/.dev.vars.*
 /converter/.env
 /converter/node_modules/
+
+/converter/.runtime/
