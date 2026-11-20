@@ -1,11 +1,11 @@
-import {env} from 'cloudflare:workers';
+import {env} from '@/lib/runtime/bindings';
 import {db,all,one,run,log,authenticate,json,body,SceneRow,AssetRow,JobRow,bucket} from '@/lib/admin/store';
-import {HttpError,assertOrigin,uid,now,digest,passwordHash,verifyPassword,safeEqual,resourceUrl} from '@/lib/admin/security';
-import {seed,saveScene,publish,checkAssets,assetReferenced} from '@/lib/admin/content';
+import {HttpError,assertOrigin,requestOrigin,uid,now,digest,passwordHash,verifyPassword,safeEqual,resourceUrl} from '@/lib/admin/security';
+import {seed,saveScene,publish,syncPublishedModel,checkAssets,assetReferenced} from '@/lib/admin/content';
 import {validateDraft} from '@/lib/admin/validation';
 import {createUpload,uploadPart,finishUpload,abortUpload} from '@/lib/admin/uploads';
 export const dynamic='force-dynamic';
-const cookie=(req:Request,value:string,age:number)=>`campus_admin=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${new URL(req.url).protocol==='https:'?'; Secure':''}`;
+const cookie=(req:Request,value:string,age:number)=>`campus_admin=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${requestOrigin(req).startsWith('https://')?'; Secure':''}`;
 async function route(req:Request,{params}:{params:Promise<{path:string[]}>}){
  try{
   const {path}=await params;const [action,id,sub]=path,method=req.method;
@@ -60,6 +60,7 @@ async function route(req:Request,{params}:{params:Promise<{path:string[]}>}){
    if(!sub&&method==='PUT'){const input=await body(req);return json({revision:await saveScene(id,input.scene,input.revision,user.id)});}
    if(sub==='visibility'&&method==='POST'){const input=await body(req);if(!Number.isFinite(input.position))throw new HttpError(400,'排序数值无效');await run('UPDATE scenes SET hidden=?,archived=?,position=? WHERE id=?',input.hidden?1:0,input.archived?1:0,Math.trunc(input.position),id);await log(user.id,'visibility',id);return json({ok:true});}
    if(sub==='check'&&method==='GET')return json({issues:await checkAssets(JSON.parse(row.draft))});
+   if(sub==='sync-published-model'&&method==='POST'){const input=await body(req);return json(await syncPublishedModel(row,input.revision,user.id));}
    if(sub==='publish'&&method==='POST'){const input=await body(req);return json({revision:await publish(id,input.revision,user.id)});}
    if(sub==='rollback'&&method==='POST'){const input=await body(req);return json({revision:await publish(id,input.revision,user.id,input.releaseId)});}
    if(sub==='releases'&&method==='GET')return json(await all('SELECT * FROM releases WHERE sceneId=? ORDER BY createdAt DESC',id));

@@ -1,4 +1,4 @@
-import {env} from 'cloudflare:workers';
+import {env} from '@/lib/runtime/bindings';
 import {HttpError,uid,now,digest} from './security';
 export function db(){if(!env.DB)throw new HttpError(503,'数据库尚未配置，请先完成部署初始化');return env.DB;}
 export function bucket(){if(!env.BUCKET)throw new HttpError(503,'模型存储尚未配置');return env.BUCKET;}

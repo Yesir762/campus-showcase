@@ -1,4 +1,4 @@
-import {env} from 'cloudflare:workers';
+import {env} from '@/lib/runtime/bindings';
 import {bucket,db,one,all,run,type AssetRow} from './store';
 import {uid,now,HttpError,safePath,fileFormat,validateSourceHeader} from './security';
 import {dependencyPaths} from './validation';
@@ -26,14 +26,19 @@ export async function uploadPart(req:Request,id:string,part:number){
  for(;;){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>PART_SIZE){await reader.cancel();throw new HttpError(413,'分片过大');}chunks.push(value);}
  const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}if(bytes.byteLength!==(part===count?u.bytes-(count-1)*PART_SIZE:PART_SIZE))throw new HttpError(400,'分片长度不匹配');
  const result=await bucket().resumeMultipartUpload(u.key,u.uploadId).uploadPart(part,bytes);
- const parts=JSON.parse(u.parts).filter((p:R2UploadedPart)=>p.partNumber!==part);parts.push(result);parts.sort((a:R2UploadedPart,b:R2UploadedPart)=>a.partNumber-b.partNumber);
- await run('UPDATE uploads SET parts=? WHERE id=?',JSON.stringify(parts),id);return result;
+ // Merge at write time so concurrent parts cannot erase each other's receipts.
+ await run(`UPDATE uploads SET parts=(
+  SELECT json_group_array(json(value)) FROM (
+   SELECT value FROM json_each(uploads.parts) WHERE json_extract(value,'$.partNumber')!=?
+   UNION ALL SELECT ?
+  )
+ ) WHERE id=?`,part,JSON.stringify(result),id);return result;
 }
 export async function finishUpload(id:string){
  const asset=await one<AssetRow>('SELECT * FROM assets WHERE id=?',id);if(!asset)throw new HttpError(404,'资源不存在');if(asset.status!=='uploading')return asset;
  const rows=await all<Upload>('SELECT * FROM uploads WHERE assetId=?',id),meta=JSON.parse(asset.metadata);
  for(const row of rows){
-  const parts=JSON.parse(row.parts);if(parts.length!==Math.ceil(row.bytes/PART_SIZE))throw new HttpError(409,'仍有文件分片未上传完成');
+  const parts=(JSON.parse(row.parts) as R2UploadedPart[]).sort((a,b)=>a.partNumber-b.partNumber);if(parts.length!==Math.ceil(row.bytes/PART_SIZE))throw new HttpError(409,'仍有文件分片未上传完成');
   if(!await bucket().head(row.key))await bucket().resumeMultipartUpload(row.key,row.uploadId).complete(parts);
   const head=await bucket().get(row.key,{range:{offset:0,length:Math.min(row.bytes,262144)}});if(!head)throw new HttpError(422,'文件未保存完整');
   const path=row.key.slice(asset.key.length),bytes=new Uint8Array(await head.arrayBuffer());validateSourceHeader(path,bytes,row.bytes);

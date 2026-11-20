@@ -359,15 +359,91 @@
     {
       "id": "navigation-museum",
       "title": "武汉理工大学（余家头校区）航海博物馆（室内）",
-      "summary": "本板块将展示馆内展厅与展品，支持单层校准区域内的自由行走。模型、展区资料和行走边界待接入。",
+      "summary": "在三维测试模型中步行参观主展厅。比例与行走边界根据点云估算，漫游范围为单层主展厅。",
       "kind": "indoor",
       "mode": "walk",
-      "availability": "pending",
+      "availability": "ready",
       "poster": "/campus-scan-placeholder.jpg",
       "posterAlt": "AI 生成占位视觉，非该场馆真实照片",
-      "activeVersion": null,
-      "versions": {},
-      "bindings": {},
+      "activeVersion": "navigation-museum-test-v1",
+      "versions": {
+        "navigation-museum-test-v1": {
+          "label": "航海博物馆测试模型",
+          "status": "test",
+          "format": "sog",
+          "desktopUrl": "/models/navigation-museum-test-v1/4200splats.sog",
+          "mobileUrl": "/models/navigation-museum-test-v1/4200splats-mobile.sog",
+          "mobileFormat": "sog",
+          "mobileLabel": "手机轻量模型",
+          "mobileBytes": 10702032,
+          "poster": "/campus-scan-placeholder.jpg",
+          "modelNotice": "比例与行走边界根据点云估算。可沿主展厅通道绕行中央船模。",
+          "updatedAt": "2026-11-19",
+          "defaultVariant": "original",
+          "variants": [
+            {
+              "id": "original",
+              "label": "原始模型",
+              "url": "/models/navigation-museum-test-v1/4200splats.sog",
+              "format": "sog",
+              "bytes": 43732204,
+              "points": 2972611
+            },
+            {
+              "id": "light",
+              "label": "轻量模型",
+              "url": "/models/navigation-museum-test-v1/4200splats-mobile.sog",
+              "format": "sog",
+              "bytes": 10702032,
+              "points": 900000
+            }
+          ]
+        }
+      },
+      "bindings": {
+        "navigation-museum-test-v1": {
+          "sceneVersion": "navigation-museum-test-v1",
+          "transform": {
+            "position": [0, -0.1254, 0],
+            "rotation": [180, 0, 0],
+            "scale": [0.33, 0.33, 0.33]
+          },
+          "camera": {
+            "minDistance": 0.5,
+            "maxDistance": 15,
+            "initialViewId": "entry",
+            "fov": 55
+          },
+          "views": [
+            {
+              "id": "entry",
+              "name": "漫游起点",
+              "camera": [-1.98, 1.6, 2.72],
+              "target": [0, 1.6, 0]
+            },
+            {
+              "id": "ship-side",
+              "name": "船模侧面",
+              "camera": [2.23, 1.6, -2.24],
+              "target": [0, 1.6, 0]
+            }
+          ],
+          "navigation": {
+            "calibrated": true,
+            "floorY": 0,
+            "eyeHeight": 1.6,
+            "radius": 0.25,
+            "speed": 1.2,
+            "walkable": [
+              [[-2.56, -5.36], [4.01, -4.13], [2.48, 4.29], [-4.21, 3.04]]
+            ],
+            "obstacles": [
+              [[-1.63, -1.5], [2.24, -0.83], [1.73, 1.58], [-2.08, 0.79]],
+              [[-3.5, -3.68], [-1.96, -3.42], [-2.11, -2.48], [-3.63, -2.76]]
+            ]
+          }
+        }
+      },
       "content": [
         {
           "id": "navigation-museum-intro",

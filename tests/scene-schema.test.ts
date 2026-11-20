@@ -2,11 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {sceneSchema,resolveScene} from '../lib/scene-schema.ts';
+import {isWalkable,moveWithinBounds,type Point2} from '../lib/walk-geometry.ts';
 const data=JSON.parse(fs.readFileSync(new URL('../config/scenes.json',import.meta.url),'utf8'));
 const main=()=>structuredClone(data.scenes[0]);
-test('all three scenes resolve, only main campus is enabled',()=>{
+test('main campus and museum resolve while navigation building is pending',()=>{
  const scenes=data.scenes.map((s:unknown)=>resolveScene(sceneSchema.parse(s)));
- assert.ok(scenes[0].version);assert.equal(scenes[1].version,null);assert.equal(scenes[2].version,null);
+ assert.ok(scenes[0].version);assert.equal(scenes[1].version,null);
+ const museum=scenes[2];
+ assert.ok(museum.version);
+ assert.equal(museum.definition.mode,'walk');
+ assert.equal(museum.version.format,'sog');
+ assert.equal(museum.version.mobileFormat,'sog');
+ assert.ok(museum.version.mobileUrl?.endsWith('-mobile.sog'));
+});
+test('museum navigation leaves a loop around the central exhibit and blocks both displays and the wall',()=>{
+ const museum=resolveScene(sceneSchema.parse(data.scenes[2]));
+ const nav=museum.bindings?.navigation;
+ assert.ok(nav);
+ const loop:Point2[]=[[-2.7,1.8],[-2.35,-1.9],[2.7,-2],[2.55,1.6],[1.7,2.7],[-2.7,1.8]];
+ for(let i=1;i<loop.length;i++){
+  const start=loop[i-1],end=loop[i];
+  const reached=moveWithinBounds(start,[end[0]-start[0],end[1]-start[1]],nav);
+  assert.ok(Math.hypot(reached[0]-end[0],reached[1]-end[1])<0.001);
+ }
+ for(const p of [[0,0],[-2.4,-3],[-4,4]] satisfies Point2[])assert.equal(isWalkable(p,nav),false);
 });
 test('bad active version and binding mismatch fail closed without losing content',()=>{
  const s=main();s.bindings[s.activeVersion].sceneVersion='wrong';const result=resolveScene(sceneSchema.parse(s));

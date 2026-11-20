@@ -1,0 +1,26 @@
+[Unit]
+Description=Campus 3D Showcase
+After=network.target
+
+[Service]
+Type=simple
+User=campus-showcase
+Group=campus-showcase
+WorkingDirectory=/opt/campus-showcase/current
+EnvironmentFile=/etc/campus-showcase/runtime.env
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3100
+ExecStart=/usr/local/bin/node /opt/campus-showcase/current/server.js
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StateDirectory=campus-showcase
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

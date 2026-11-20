@@ -10,7 +10,20 @@ export async function passwordHash(password:string,salt=hex(crypto.getRandomValu
 }
 export function safeEqual(a:string,b:string){let diff=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)diff|=(a.charCodeAt(i)||0)^(b.charCodeAt(i)||0);return diff===0;}
 export async function verifyPassword(value:string,hash:string){const [kind,salt]=hash.split('$');return kind==='pbkdf2'&&safeEqual(await passwordHash(value,salt),hash);}
-export function assertOrigin(req:Request){if(req.headers.get('origin')!==new URL(req.url).origin)throw new HttpError(403,'请求来源校验失败');if(req.headers.get('x-admin-request')!=='1')throw new HttpError(403,'缺少请求校验标记');}
+export function requestOrigin(req: Request) {
+ if (process.env.CAMPUS_DATA_DIR) {
+  const configured = process.env.CAMPUS_PUBLIC_ORIGIN;
+  if (configured && req.headers.get('x-campus-proxy-origin') === configured) return configured;
+  // Next can reconstruct a loopback request URL with an alternate hostname.
+  // Only accept the explicitly supported loopback hosts on the bound port.
+  const port = process.env.PORT || '3100';
+  const host = req.headers.get('host');
+  if (host === `127.0.0.1:${port}` || host === `localhost:${port}`) return `http://${host}`;
+  return '';
+ }
+ return new URL(req.url).origin;
+}
+export function assertOrigin(req:Request){if(req.headers.get('origin')!==requestOrigin(req))throw new HttpError(403,'请求来源校验失败');if(req.headers.get('x-admin-request')!=='1')throw new HttpError(403,'缺少请求校验标记');}
 export function resourceUrl(value:string){
  if(typeof value!=='string')throw new HttpError(400,'资源地址必须是文本');
  if(value.startsWith('/')&&!/%(?:2e|2f|5c)/i.test(value)&&!value.startsWith('//')&&!/[\\\u0000-\u001f]/.test(value)&&!value.includes('..'))return value;

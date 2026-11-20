@@ -1,6 +1,8 @@
-import {db,all,one,run,log,type SceneRow,type AssetRow} from './store';
+import {db,all,one,run,log,bucket,type SceneRow,type AssetRow} from './store';
 import {HttpError,uid,now,safePath} from './security';
 import {validateDraft,publishIssues,assetIds,dependencyPaths} from './validation';
+import {sceneSchema,resolveScene} from '../scene-schema';
+import {mergePublishedModel} from '../published-model-sync';
 import bundledResources from '@/config/resource-index.json';
 import {initialSceneCatalog,siteConfig} from '../campus-config';
 export async function seed(adminId:string){
@@ -31,6 +33,43 @@ export async function saveScene(id:string,value:unknown,revision:number,adminId:
  const s=validateDraft(value);if(s.id!==id)throw new HttpError(400,'场景编号不可修改');
  const result=await run('UPDATE scenes SET draft=?,revision=revision+1,updatedAt=? WHERE id=? AND revision=?',JSON.stringify(s),now(),id,revision);
  if(!result.meta.changes)throw new HttpError(409,'草稿已被其他窗口修改，请先重新载入');await log(adminId,'save-draft',id);return revision+1;
+}
+export async function syncPublishedModel(row:SceneRow,revision:number,adminId:string){
+ if(revision!==row.revision)throw new HttpError(409,'草稿已变化，请先重新载入');
+ if(!row.published)throw new HttpError(409,'场景尚无已发布版本');
+ const draft=sceneSchema.parse(JSON.parse(row.draft));
+ const published=resolveScene(sceneSchema.parse(JSON.parse(row.published)));
+ let next;
+ try{next=mergePublishedModel(draft,published);}catch(error){throw new HttpError(422,(error as Error).message);}
+ if(next===draft)return row;
+
+ const version=published.version!;
+ const active=next.activeVersion!;
+ const validationScene={...next,versions:{[active]:version},bindings:{[active]:next.bindings[active]}};
+ const issues=await checkAssets({...validationScene,poster:version.poster,content:next.content.map(item=>({...item,image:''}))});
+ if(issues.length)throw new HttpError(422,issues.join('；'));
+ for(const url of new Set([version.desktopUrl,version.mobileUrl,...version.variants.map(item=>item.url)])){
+  if(!url)continue;
+  const path=url.split(/[?#]/,1)[0];
+  let asset:AssetRow|null|undefined;
+  let filename:string|undefined;
+  if(path.startsWith('/models/')){
+   asset=await one<AssetRow>("SELECT * FROM assets WHERE json_extract(metadata,'$.legacyPath')=? AND status='ready'",path);
+   if(asset)filename=JSON.parse(asset.metadata).files?.[0]?.path;
+  }else if(path.startsWith('/api/assets/')){
+   const [, , ,id,...parts]=path.split('/');
+   asset=await one<AssetRow>("SELECT * FROM assets WHERE id=? AND status='ready'",id);
+   filename=safePath(decodeURIComponent(parts.join('/')));
+  }else continue;
+  if(!asset||!filename||!await bucket().head(asset.key+filename))throw new HttpError(422,`已发布模型资源未就绪：${url}`);
+ }
+ const validated=validateDraft(next),data=JSON.stringify(validated),time=now();
+ const results=await db().batch([
+  db().prepare('UPDATE scenes SET draft=?,revision=revision+1,updatedAt=? WHERE id=? AND revision=?').bind(data,time,row.id,revision),
+  db().prepare('INSERT INTO audit_log (id,adminId,action,target,createdAt) SELECT ?,?,?,?,? WHERE changes()=1').bind(uid(),adminId,'sync-published-model',row.id,time),
+ ]);
+ if(!results[0].meta.changes)throw new HttpError(409,'草稿已变化，请先重新载入');
+ return {...row,draft:data,revision:revision+1,updatedAt:time};
 }
 export async function publish(id:string,revision:number,adminId:string,releaseId?:string){
  const row=await one<SceneRow>('SELECT * FROM scenes WHERE id=?',id);if(!row)throw new HttpError(404,'场景不存在');

@@ -1,4 +1,4 @@
-import {env} from 'cloudflare:workers';
+import {env} from '@/lib/runtime/bindings';
 import {one,all,run,json,body,type AssetRow} from '@/lib/admin/store';
 import {HttpError,safeEqual,safePath} from '@/lib/admin/security';
 import {createUpload,uploadPart,finishUpload} from '@/lib/admin/uploads';

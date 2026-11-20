@@ -1,0 +1,12 @@
+# Replace this hostname with the exact public DNS name.
+campus.example.com {
+	@writes method POST PUT PATCH DELETE
+	request_body @writes {
+		max_size 12MiB
+	}
+
+	reverse_proxy 127.0.0.1:3100 {
+		header_up X-Campus-Proxy-Origin https://{host}
+		header_up CF-Connecting-IP {remote_host}
+	}
+}

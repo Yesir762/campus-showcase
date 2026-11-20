@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {defaultDesktopModel} from '@/lib/published-model-sync';
 import type {SceneBindings,SceneVersion} from '@/lib/scene-schema';
 import {createSplatViewer,type SplatViewer} from '@/lib/playcanvas-viewer';
 type Vec3=[number,number,number];
@@ -7,12 +8,14 @@ export function EditorCanvas({binding,version,selected,dirty,onReady,onPosition}
  const canvas=useRef<HTMLCanvasElement>(null),viewer=useRef<SplatViewer|null>(null),abort=useRef<AbortController|null>(null),bindingRef=useRef(binding),versionRef=useRef(version),readyRef=useRef(onReady);bindingRef.current=binding;versionRef.current=version;readyRef.current=onReady;
  const [state,setState]=useState('idle'),[message,setMessage]=useState(''),[tick,setTick]=useState(0);const last=useRef(0),dragging=useRef(false);
  useEffect(()=>()=>{abort.current?.abort();viewer.current?.destroy();readyRef.current(null);},[]);
- useEffect(()=>{abort.current?.abort();viewer.current?.destroy();viewer.current=null;readyRef.current(null);setState('idle');},[version?.desktopUrl,version?.format]);
+ const desktop=version?defaultDesktopModel(version):null;
+ useEffect(()=>{abort.current?.abort();viewer.current?.destroy();viewer.current=null;readyRef.current(null);setState('idle');},[desktop?.url,desktop?.format]);
  useEffect(()=>{if(binding&&viewer.current){viewer.current.setMarkers(binding.markers);viewer.current.setTransform(binding.transform);viewer.current.setCameraOptions(binding.camera);}},[binding]);
  const load=async()=>{
   if(!canvas.current||!bindingRef.current||!versionRef.current)return;abort.current?.abort();viewer.current?.destroy();const controller=new AbortController();abort.current=controller;setState('loading');setMessage('正在下载与准备模型');
   try{const b=bindingRef.current,v=versionRef.current;const initial=b.views.find(x=>x.id===b.camera.initialViewId)??b.views[0];
-   const instance=await createSplatViewer(canvas.current,{url:v.desktopUrl,streamed:v.format==='streamed-sog',transform:b.transform,initial,...b.camera,mode:'orbit',markers:b.markers,signal:controller.signal,onCamera:()=>{if(performance.now()-last.current>100){last.current=performance.now();setTick(x=>x+1);}},onError:m=>{setMessage(m);setState('error');}},p=>setMessage(p.phase==='download'?`下载模型${p.percent===undefined?'':` ${p.percent}%`}`:p.phase==='parse'?'解析模型':'已就绪'));
+   const model=defaultDesktopModel(v);
+   const instance=await createSplatViewer(canvas.current,{url:model.url,streamed:model.format==='streamed-sog',transform:b.transform,initial,...b.camera,mode:'orbit',markers:b.markers,signal:controller.signal,onCamera:()=>{if(performance.now()-last.current>100){last.current=performance.now();setTick(x=>x+1);}},onError:m=>{setMessage(m);setState('error');}},p=>setMessage(p.phase==='download'?`下载模型${p.percent===undefined?'':` ${p.percent}%`}`:p.phase==='parse'?'解析模型':'已就绪'));
    if(controller.signal.aborted){instance.destroy();return;}
    const latest=bindingRef.current;
    if(latest&&latest!==b){
