@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {sceneSchema,resolveScene} from '../lib/scene-schema.ts';
+import {sceneSchema,resolveScene,walkPreviewIssue} from '../lib/scene-schema.ts';
 import {isWalkable,moveWithinBounds,type Point2} from '../lib/walk-geometry.ts';
 const data=JSON.parse(fs.readFileSync(new URL('../config/scenes.json',import.meta.url),'utf8'));
 const main=()=>structuredClone(data.scenes[0]);
@@ -45,4 +45,19 @@ test('museum requires calibration and every view inside boundaries',()=>{
 });
 test('rolling back selects matching old resource and bindings',()=>{
  const s=main();s.activeVersion='yujiatou-test-v1';const r=resolveScene(sceneSchema.parse(s));assert.ok(r.version);assert.match(r.version!.desktopUrl,/test-v1/);assert.equal(r.bindings!.sceneVersion,s.activeVersion);
+});
+
+test('editor defaults to walking for a calibrated indoor entry and only offers calibration when necessary',()=>{
+ const museum=resolveScene(sceneSchema.parse(data.scenes[2]));
+ assert.ok(museum.bindings?.navigation);
+ const binding=museum.bindings;
+ assert.equal(walkPreviewIssue('walk',binding),null);
+ assert.equal(walkPreviewIssue('orbit',null),null);
+ assert.match(walkPreviewIssue('walk',null)!,/绘制并确认/);
+ assert.match(walkPreviewIssue('walk',{...binding,navigation:{...museum.bindings.navigation,calibrated:false}})!,/绘制并确认/);
+ assert.match(walkPreviewIssue('walk',{...binding,camera:{...binding.camera,initialViewId:'missing'}})!,/入口视角/);
+ const invalidEntry=structuredClone(binding);
+ const entry=invalidEntry.views.find(view=>view.id===invalidEntry.camera.initialViewId)!;
+ entry.camera[1]+=1;
+ assert.match(walkPreviewIssue('walk',invalidEntry)!,/视点高度/);
 });

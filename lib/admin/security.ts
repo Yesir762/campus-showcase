@@ -31,7 +31,7 @@ export function resourceUrl(value:string){
  if(u.protocol!=='https:'||u.username||u.password||u.port||u.hostname==='localhost'||u.hostname.endsWith('.local')||u.hostname.endsWith('.internal')||/^[\d.]+$/.test(u.hostname)||u.hostname.includes(':'))throw new HttpError(400,'资源地址不允许内网、IP 或带认证信息的地址');return u.href;
 }
 export function safePath(value:string){if(!value||value.length>500||value.startsWith('/')||value.split('/').some(s=>!s||s==='.'||s==='..')||/[\\\u0000-\u001f]/.test(value))throw new HttpError(400,'资源相对路径无效');return value;}
-export function fileFormat(name:string){const ext=name.toLowerCase().split('.').pop()??'';if(!['ply','sog','splat','ksplat','spz','json','webp','png','jpg','jpeg'].includes(ext))throw new HttpError(400,'不支持该文件类型');return ext;}
+export function fileFormat(name:string){const ext=name.toLowerCase().split('.').pop()??'';if(!['ply','sog','json','webp','png','jpg','jpeg'].includes(ext))throw new HttpError(400,'不支持该文件类型');return ext;}
 export function validateSourceHeader(name:string,head:Uint8Array,bytes:number){
  const f=fileFormat(name),s=new TextDecoder().decode(head);
  if(f==='ply'){
@@ -40,9 +40,6 @@ export function validateSourceHeader(name:string,head:Uint8Array,bytes:number){
   if(!compressed&&['x','y','z','scale_0','scale_1','scale_2','rot_0','rot_1','rot_2','rot_3','opacity'].some(n=>!new RegExp(`property\\s+\\S+\\s+${n}(?:\\s|$)`).test(s)))throw new HttpError(400,'这是普通点云或缺少高斯属性的 PLY');
  }
  if(f==='sog'&&!(head[0]===80&&head[1]===75))throw new HttpError(400,'SOG 必须是有效的打包文件');
- if(f==='splat'&&bytes%32!==0)throw new HttpError(400,'SPLAT 数据长度无效');
- if(f==='spz'&&!(head[0]===31&&head[1]===139)&&s.slice(0,4)!=='NGSP')throw new HttpError(400,'SPZ 文件头无效');
- if(f==='ksplat'&&head[0]!==0)throw new HttpError(400,'KSPLAT 版本头无效');
  if(f==='json'){try{JSON.parse(s);}catch{throw new HttpError(400,'JSON 文件无效或超出 256 KB 限制');}}
  if(f==='png'&&!(head[0]===137&&s.slice(1,4)==='PNG'))throw new HttpError(400,'PNG 文件无效');
  if(['jpg','jpeg'].includes(f)&&!(head[0]===255&&head[1]===216))throw new HttpError(400,'JPEG 文件无效');

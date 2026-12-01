@@ -4,3 +4,16 @@
 .ad-image-field{margin:18px 0}.ad-image-label{display:block;font-size:12px;color:#8295ab;margin-bottom:8px}.ad-image-drop{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px;border:1px dashed #adc4d9;border-radius:10px;background:#f5f9fc;color:#577b9c;text-align:center;font-size:12px;transition:background .15s,border-color .15s}.ad-image-drop.is-dragging{background:#e3f0fb;border-color:#276ca8}.ad-image-drop[aria-busy=true]{opacity:.75}.ad-image-preview{width:100%;max-height:160px;object-fit:contain;border-radius:6px;background:#e8eff5}.ad-image-drop small{font-size:11px;color:#8295ab}.ad-image-status{font-size:12px;color:#426e91;overflow-wrap:anywhere}.ad-image-status:empty{display:none}.ad-image-field details{font-size:12px}.ad-image-field .ad-error{font-size:12px;overflow-wrap:anywhere}
 
 .ad-resource-upload{display:grid;gap:12px;margin:12px 0}.ad-resource-upload .ad-image-drop small{max-width:460px;line-height:1.7}.ad-model-field{border-top:1px solid #e1eaf1;padding-top:8px;margin:18px 0}.ad-model-field h4{font-size:13px;margin:8px 0}.ad-current-resource{font-size:11px;color:#8295ab;overflow-wrap:anywhere}.ad-model-field details{font-size:12px}.ad-conversion-status{padding:10px;background:#edf4fa;border-radius:8px}.ad-resource-upload .ad-error{overflow-wrap:anywhere;font-size:12px}
+
+.ad-stage>canvas.ad-nav-drawing{cursor:crosshair}
+.ad-nav-area{fill:#36ac6338;stroke:#238552;stroke-width:2;cursor:pointer}
+.ad-nav-area[data-kind="obstacles"]{fill:#e0686840;stroke:#c24646}
+.ad-nav-area[data-selected="true"]{stroke-width:3;stroke-dasharray:6 3}
+.ad-nav-vertex{fill:#fff;stroke:#174b77;stroke-width:2;pointer-events:all;cursor:grab;touch-action:none}
+.ad-nav-draft{stroke:#fff;stroke-width:3;stroke-dasharray:5 4;filter:drop-shadow(0 1px 1px #164368)}
+.ad-nav-draft-dot{fill:#2368a0;stroke:#fff;stroke-width:2}
+.ad-nav-tools{position:absolute;inset:12px 12px auto;z-index:7;max-width:max-content;padding:8px;border:1px solid #d4e0e9;border-radius:10px;background:#f7fbfff2;box-shadow:0 2px 8px #223e5522}
+.ad-nav-tools .ad-inline{gap:5px}
+.ad-nav-tools small{display:block;margin:5px 3px 0;color:#456480}
+.ad-nav-tools button[aria-pressed="true"]{color:#fff;background:#215e91}
+.ad-nav-tools [role="alert"]{color:#9b2d36}

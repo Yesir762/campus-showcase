@@ -23,4 +23,3 @@ export async function body(req:Request):Promise<Record<string, any>>{
 }
 export type SceneRow={id:string;draft:string;revision:number;published:string|null;position:number;hidden:number;archived:number;updatedAt:number};
 export type AssetRow={id:string;name:string;format:string;status:string;bytes:number;key:string;metadata:string;createdAt:number};
-export type JobRow={id:string;assetId:string;resultId:string|null;state:string;error:string|null;lease:string|null;leaseUntil:number|null;startedAt:number|null;updatedAt:number;createdAt:number;attempt:number};

@@ -1,8 +1,7 @@
 'use client';
-import {useCallback,useEffect,useId,useRef,useState,type CSSProperties} from 'react';
+import {useCallback,useEffect,useId,useRef,useState,type CSSProperties,type PointerEvent} from 'react';
 import {Expand,Shrink,Focus,X,Rotate3D,MousePointer2,LogOut,Eye,EyeOff} from 'lucide-react';
 import {Button} from '@/components/ui/button';
-import {Progress} from '@/components/ui/progress';
 import type {SceneVersion,SceneBindings,SceneDefinition} from '@/lib/campus-config';
 import type {SplatViewer,ViewerProgress,ViewerMetrics,ProjectedMarker} from '@/lib/playcanvas-viewer';
 import {WalkJoystick} from './walk-joystick';
@@ -13,18 +12,43 @@ import styles from '@/app/page.module.css';
 type State='idle'|'loading'|'ready'|'error'|'unsupported'|'mobile-fallback';
 const mobileQuery='(max-width:1024px) and (pointer:coarse)';
 const resourceSize=(bytes?:number)=>bytes?`约 ${(bytes/1000000).toFixed(1)} MB`:'按需加载';
+
+function advanceViewerProgress(current:ViewerProgress,next:ViewerProgress):ViewerProgress {
+ if(next.phase!=='download')return next;
+ if(current.phase!=='download')return current;
+ if(current.percent!==undefined&&(next.percent===undefined||next.percent<current.percent))return current;
+ return next;
+}
+
+function WaveProgress({progress}:{progress:ViewerProgress}) {
+ const {phase,percent}=progress;
+ const position=phase==='parse'?100:percent??0;
+ return (
+  <div className={styles.waveProgress} role="progressbar" aria-label="三维场景加载进度" aria-valuenow={percent} aria-valuetext={percent===undefined?'正在处理，请稍候':undefined}>
+   <div className={styles.waveProgressTrack} aria-hidden="true">
+    <div className={styles.waveProgressPosition} data-docked={position===0||undefined} style={{width:`${position}%`}}>
+     <div className={styles.waveProgressWater}/>
+     <svg className={styles.waveProgressBoat} width="30" height="27" viewBox="0 0 30 27" focusable="false">
+      <path fill="currentColor" d="M15 1h1l7 3-7 2v13h-1z M13 5v13H3z M18 6l9 12h-9z M1 20h28l-4.5 5a4 4 0 0 1-3 1.5h-13a4 4 0 0 1-3-1.5z"/>
+     </svg>
+    </div>
+   </div>
+  </div>
+ );
+}
+
 function ModelGate({state,progress,notice,label,onStart}:{state:State;progress:ViewerProgress;notice:string;label:string;onStart:()=>void}) {
  if(state==='ready')return null;
  return <div className={styles.viewerGate} aria-live="polite" role={['error','unsupported','mobile-fallback'].includes(state)?'alert':undefined}><span className={styles.gateIcon}><Rotate3D/></span>
   <h3>{state==='idle'?'进入三维场景':state==='loading'?(progress.phase==='download'?'下载模型资源':'解析与建立场景'):state==='unsupported'?'当前浏览器不支持 WebGL2':state==='mobile-fallback'?'手机轻量模型尚未配置':'三维场景加载失败'}</h3>
   <p>{state==='idle'?notice:state==='loading'?'下载完成后仍需解码与准备场景，请稍候。':'图文内容仍可独立浏览。'}</p>
   {state==='idle'&&<><small>已选择：{label}</small><Button className={styles.primaryButton} onClick={onStart}>载入三维场景 <MousePointer2/></Button><small>点击后才下载三维资源</small></>}
-  {state==='loading'&&<><Progress value={progress.percent??null} className={styles.progress}/><small>{progress.percent===undefined?'正在处理，请稍候':`${progress.percent}%`}</small></>}
+  {state==='loading'&&<><WaveProgress progress={progress}/><small aria-hidden="true">{progress.percent===undefined?'正在处理，请稍候':`${progress.percent}%`}</small></>}
   {state==='error'&&<Button onClick={onStart} className={styles.primaryButton}>重新载入</Button>}
   {['error','unsupported','mobile-fallback'].includes(state)&&<a className={styles.fallbackLink} href="#places">浏览图文介绍</a>}
  </div>;
 }
-export function SceneExperience({scene,bindings,definition}:{scene:SceneVersion;bindings:SceneBindings;definition:SceneDefinition}) {
+export function SceneExperience({scene,bindings,definition,hotspotPopupEffects=true}:{scene:SceneVersion;bindings:SceneBindings;definition:SceneDefinition;hotspotPopupEffects?:boolean}) {
  const [state,setState]=useState<State>('idle'),[variantId,setVariantId]=useState(scene.defaultVariant??''),[viewId,setViewId]=useState(bindings.camera.initialViewId);
  const [mobile,setMobile]=useState(false),[diagnostic,setDiagnostic]=useState(false),[fullscreen,setFullscreen]=useState(false),[selected,setSelected]=useState<string|null>(null),[error,setError]=useState('');
  const [hotspotsHidden,setHotspotsHidden]=useState(false);
@@ -38,6 +62,45 @@ export function SceneExperience({scene,bindings,definition}:{scene:SceneVersion;
  const viewer=useRef<SplatViewer|null>(null),abort=useRef<AbortController|null>(null),canvas=useRef<HTMLCanvasElement>(null),stage=useRef<HTMLDivElement>(null),transition=useRef<ReturnType<typeof setTimeout>|null>(null);
  const popupTitleId=useId();
  const popupTrigger=useRef<HTMLElement|null>(null);
+ const popupPanel=useRef<HTMLElement|null>(null);
+ const popupAnimation=useRef(0);
+ const pointerEffectsMedia=useRef<MediaQueryList|null>(null);
+ const resetPopupEffects=useCallback(()=>{
+  cancelAnimationFrame(popupAnimation.current);
+  popupAnimation.current=0;
+  const panel=popupPanel.current;
+  if(!panel)return;
+  panel.removeAttribute('data-hovering');
+  for(const name of ['--popup-tilt-x','--popup-tilt-y','--popup-light-x','--popup-light-y'])panel.style.removeProperty(name);
+ },[]);
+ useEffect(()=>{
+  const media=window.matchMedia('(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)');
+  pointerEffectsMedia.current=media;
+  media.addEventListener('change',resetPopupEffects);
+  return()=>{
+   media.removeEventListener('change',resetPopupEffects);
+   resetPopupEffects();
+   pointerEffectsMedia.current=null;
+  };
+ },[resetPopupEffects]);
+ useEffect(()=>{resetPopupEffects();},[selected,hotspotPopupEffects,resetPopupEffects]);
+ function movePopupLight(event:PointerEvent<HTMLElement>){
+  if(!hotspotPopupEffects||!selected||event.pointerType!=='mouse'||!pointerEffectsMedia.current?.matches)return;
+  if(popupAnimation.current)cancelAnimationFrame(popupAnimation.current);
+  const {clientX,clientY,currentTarget:panel}=event;
+  popupAnimation.current=requestAnimationFrame(()=>{
+   popupAnimation.current=0;
+   const rect=panel.getBoundingClientRect();
+   if(!rect.width||!rect.height)return;
+   const x=Math.max(0,Math.min(1,(clientX-rect.left)/rect.width));
+   const y=Math.max(0,Math.min(1,(clientY-rect.top)/rect.height));
+   panel.style.setProperty('--popup-tilt-x',`${(0.5-y)*6}deg`);
+   panel.style.setProperty('--popup-tilt-y',`${(x-0.5)*6}deg`);
+   panel.style.setProperty('--popup-light-x',`${x*100}%`);
+   panel.style.setProperty('--popup-light-y',`${y*100}%`);
+   panel.setAttribute('data-hovering','true');
+  });
+ }
  const popupClose=useRef<HTMLButtonElement>(null);
  const dismissPlace=useCallback(()=>{
   setSelected(null);
@@ -92,7 +155,7 @@ export function SceneExperience({scene,bindings,definition}:{scene:SceneVersion;
     onMarkers:items=>{if(!controller.signal.aborted)setMarkers(items);},
     onMetrics:next=>{if(!controller.signal.aborted)setMetrics(next);},
     onError:message=>{if(!controller.signal.aborted){setError(message);controller.abort();cancelTransition();setState('error');}},
-   },next=>{if(!controller.signal.aborted)setProgress(next);});
+   },next=>{if(!controller.signal.aborted)setProgress(current=>advanceViewerProgress(current,next));});
    if(controller.signal.aborted){instance.destroy();return;}viewer.current=instance;setState('ready');const initial=bindings.markers.find(m=>m.enabled!==false&&m.appearance?.initialOpen);if(initial&&!hotspotsHidden)setSelected(initial.placeId);
   }catch(e){if(controller.signal.aborted)return;stop();setError(e instanceof Error?e.message:'模型无法读取');setState('error');}
  };
@@ -147,7 +210,12 @@ export function SceneExperience({scene,bindings,definition}:{scene:SceneVersion;
      {walk&&<div className={`${styles.walkFade} ${fading?styles.walkFading:''}`} aria-hidden="true"/>}
     </div>
     {place&&<div className={styles.popupLayer}><aside
+     ref={popupPanel}
      className={styles.placePanel}
+     data-pointer-effects={hotspotPopupEffects}
+     onPointerMove={movePopupLight}
+     onPointerLeave={resetPopupEffects}
+     onPointerCancel={resetPopupEffects}
      data-open={placeOpen}
      inert={!placeOpen}
      data-popup-style={popup?.style??'card'}
@@ -155,7 +223,7 @@ export function SceneExperience({scene,bindings,definition}:{scene:SceneVersion;
      aria-labelledby={popupTitleId}
      aria-live="polite"
     >
-     <header className={styles.popupHeader}>
+     <div className={styles.popupSurface}><header className={styles.popupHeader}>
       <div className={styles.popupHeading}>
        <p className={styles.popupCategory}>{place.category}</p>
        <h3 id={popupTitleId} title={place.name}>{place.name}</h3>
@@ -166,7 +234,7 @@ export function SceneExperience({scene,bindings,definition}:{scene:SceneVersion;
       {place.image&&<img className={styles.popupImage} src={place.image} alt={place.imageAlt}/>}
       {place.description&&<p>{place.description}</p>}
      </div>
-    </aside></div>}
+    </div></aside></div>}
    </div>
    {error&&<p role="alert" className={styles.performanceInfo}>{error}</p>}
    {metrics&&<details className={styles.performanceInfo}><summary>模型运行信息</summary><p>首次可交互：{metrics.loadSeconds.toFixed(1)} 秒；近 60 秒中位帧率：{Math.round(metrics.medianFps)} FPS；浏览时长：{Math.round(metrics.elapsedSeconds)} 秒。{metrics.resolutionReduced?'已降低渲染分辨率。':''}</p>{diagnostic&&<p>相机：{metrics.camera.join(', ')}；观察目标：{metrics.target.join(', ')}</p>}<p>本地记录不能替代正式设备、网络与内存验收。</p></details>}

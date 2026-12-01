@@ -39,6 +39,22 @@ export type SceneDefinition = z.infer<typeof sceneSchema>;
 export type SceneVersion = z.infer<typeof versionSchema>;
 export type SceneBindings = z.infer<typeof bindingSchema>;
 export type ResolvedScene = { definition:SceneDefinition; version:SceneVersion|null; bindings:SceneBindings|null; issue:string|null };
+export function isValidWalkView(view:SceneBindings['views'][number],nav:NonNullable<SceneBindings['navigation']>){
+  const [x,y,z]=view.camera;
+  return isWalkable([x,z],nav)
+    && Math.abs(y-nav.floorY-nav.eyeHeight)<=0.01
+    && Math.hypot(view.target[0]-x,view.target[2]-z)>=0.001;
+}
+
+export function walkPreviewIssue(mode:SceneDefinition['mode'],binding:SceneBindings|null):string|null{
+  if(mode!=='walk')return null;
+  const nav=binding?.navigation;
+  if(!binding||!nav?.calibrated||!nav.walkable.length)return '请在「行走」中绘制并确认可行走区域。';
+  const initial=binding.views.find(view=>view.id===binding.camera.initialViewId);
+  if(!initial||!isValidWalkView(initial,nav))return '请在「视角」中选择区域内、符合视点高度的入口视角。';
+  return null;
+}
+
 export function resolveScene(definition:SceneDefinition):ResolvedScene {
   const unavailable = (issue:string):ResolvedScene => ({definition,version:null,bindings:null,issue});
   if (definition.availability === 'pending') return unavailable('模型与空间资料准备中');
@@ -57,7 +73,7 @@ export function resolveScene(definition:SceneDefinition):ResolvedScene {
     if(definition.mode==='walk') {
       const nav=bindings.navigation;
       if(!nav?.calibrated) throw Error('室内行走区域尚未校准');
-      if(bindings.views.some(v=>!isWalkable([v.camera[0],v.camera[2]],nav)||Math.abs(v.camera[1]-nav.floorY-nav.eyeHeight)>0.01||Math.hypot(v.target[0]-v.camera[0],v.target[2]-v.camera[2])<0.001)) throw Error('室内视点超出有效行走区域或高度不匹配');
+      if(bindings.views.some(view=>!isValidWalkView(view,nav))) throw Error('室内视点超出有效行走区域或高度不匹配');
     }
     return {definition,version,bindings,issue:null};
   } catch(error) { return unavailable(error instanceof z.ZodError?'场景资源或空间配置校验失败':(error as Error).message); }

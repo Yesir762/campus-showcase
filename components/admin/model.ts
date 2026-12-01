@@ -1,7 +1,6 @@
 import {bindingSchema,versionSchema,type SceneBindings,type SceneDefinition,type SceneVersion} from '@/lib/scene-schema';
 export type SceneRecord={id:string;draft:string;revision:number;published:string|null;position:number;hidden:number;archived:number};
 export type Asset={id:string;name:string;format:string;status:string;bytes:number;metadata:string;createdAt:number};
-export type Job={id:string;assetId:string;resultId:string|null;state:string;error:string|null;updatedAt:number};
 export type Upload={id:string;assetId:string;key:string;bytes:number;parts:string};
 export class AdminRequestError extends Error {
  constructor(public readonly status:number,operation:string,detail:string){super(`${operation} [${status}]：${detail}`);}
@@ -43,4 +42,4 @@ export function currentVersion(scene:SceneDefinition):SceneVersion|null{return s
 export function assetUrl(asset:Asset){const meta=JSON.parse(asset.metadata);const path:string=meta.entry??meta.files?.[0]?.path??'model.sog';return `/api/assets/${asset.id}/${path.split('/').map(encodeURIComponent).join('/')}`;}
 export function addVersion(scene:SceneDefinition,url:string,format:'ply'|'sog'|'streamed-sog',label:string,bytes?:number){const id=newId('v');scene.versions[id]=versionSchema.parse({label,status:'test',format,desktopUrl:url,mobileUrl:format==='sog'?url:null,poster:scene.poster,modelNotice:bytes?`模型约 ${(bytes/1e6).toFixed(1)} MB`:'点击后载入模型',updatedAt:new Date().toISOString().slice(0,10),mobileBytes:format==='sog'?bytes:undefined});scene.bindings[id]=defaultBinding(id);scene.activeVersion=id;scene.availability='ready';}
 export function blankScene(id:string,title:string):SceneDefinition{return {id,title,summary:'',kind:'outdoor',mode:'orbit',availability:'pending',poster:'/campus-scan-placeholder.jpg',posterAlt:'场景封面',activeVersion:null,versions:{},bindings:{},content:[]};}
-export const stageLabels:Record<string,string>={uploading:'上传中',uploaded:'待转换 / 校验',queued:'排队中',validating:'校验源文件',converting:'转换 SOG',succeeded:'已完成',failed:'失败',cancelled:'已取消',ready:'可使用'};
+export const stageLabels:Record<string,string>={uploading:'上传中',uploaded:'旧版待校验',failed:'失败',ready:'可使用'};

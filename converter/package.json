@@ -1,1 +1,0 @@
-{"name":"campus-sog-converter","private":true,"type":"module","scripts":{"start":"node worker.mjs","start:local":"node start-local.mjs"},"dependencies":{"@playcanvas/splat-transform":"3.8.0"}}

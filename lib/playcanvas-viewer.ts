@@ -1,6 +1,7 @@
 export type ProjectedMarker = {placeId:string;x:number;y:number;distance:number;visible:boolean};
 import {createWalkController} from './walk-controller';
-import type {Navigation} from './walk-geometry';
+import type {Navigation,Point2} from './walk-geometry';
+import {clipGroundPolygon,intersectGround} from './ground-projection';
 export type ViewerProgress = { phase: 'download' | 'parse' | 'ready'; percent?: number };
 export type ViewerMetrics = { loadSeconds: number; medianFps: number; elapsedSeconds: number; resolutionReduced: boolean; suggestFallback: boolean; camera: Vec3; target: Vec3 };
 type Vec3 = [number, number, number];
@@ -31,6 +32,9 @@ export type SplatViewer = {
   setTransform(transform:ViewerScene['transform']):void;
   setCameraOptions(options:Pick<ViewerScene,'fov'|'minDistance'|'maxDistance'|'panMin'|'panMax'>):void;
   project(position:Vec3):{x:number;y:number;visible:boolean};
+  setFloorView(view:'top'|'oblique',floorY:number,points:Point2[],entry:ViewerScene['initial']):void;
+  pickGround(x:number,y:number,floorY:number):Point2|null;
+  projectGroundPolygon(points:Point2[],floorY:number):Point2[];
   goToView(camera: Vec3, target: Vec3): void;
   setQuality(scale: number): void;
   stopMotion(): void;
@@ -57,7 +61,8 @@ export async function createSplatViewer(canvas: HTMLCanvasElement, scene: Viewer
   const desired = new pc.Vec3(...scene.initial.camera);
   camera.setPosition(desired);
   camera.lookAt(target);
-  let yaw = 0, pitch = 0, distance = 1;
+  let yaw = 0, pitch = 0, distance = 1, topDown = false;
+  const topUp = new pc.Vec3(0,0,-1);
   const syncOrbit = () => {
     const offset = desired.clone().sub(target);
     distance = offset.length();
@@ -66,8 +71,21 @@ export async function createSplatViewer(canvas: HTMLCanvasElement, scene: Viewer
   };
   syncOrbit();
   const applyOrbit = () => desired.set(target.x + distance * Math.sin(yaw) * Math.cos(pitch), target.y + distance * Math.sin(pitch), target.z + distance * Math.cos(yaw) * Math.cos(pitch));
-  const zoom = (factor: number) => { distance = Math.max(scene.minDistance, Math.min(scene.maxDistance, distance * factor)); applyOrbit(); };
+  const zoom = (factor: number) => {
+    if(topDown){
+      const lens=camera.camera!;
+      lens.orthoHeight=Math.max(.1,Math.min(500,lens.orthoHeight*factor));
+      return;
+    }
+    distance = Math.max(scene.minDistance, Math.min(scene.maxDistance, distance * factor)); applyOrbit(); };
   const pan = (dx: number, dy: number) => {
+    if(topDown){
+      const units=2*camera.camera!.orthoHeight/Math.max(1,canvas.clientHeight);
+      const offset=new pc.Vec3(-dx*units,0,-dy*units);
+      target.add(offset);
+      desired.add(offset);
+      return;
+    }
     const offset = camera.right.clone().mulScalar(-dx * distance * 0.0015).add(camera.up.clone().mulScalar(dy * distance * 0.0015));
     target.add(offset);
     target.x = Math.max(scene.panMin[0], Math.min(scene.panMax[0], target.x));
@@ -88,7 +106,7 @@ export async function createSplatViewer(canvas: HTMLCanvasElement, scene: Viewer
       const after = Math.hypot(next.x - other.x, next.y - other.y);
       if (after > 0) zoom(before / after);
       pan((next.x - previous.x) / 2, (next.y - previous.y) / 2);
-    } else if (e.buttons === 2 || e.shiftKey) pan(next.x - previous.x, next.y - previous.y);
+    } else if (topDown || e.buttons === 2 || e.shiftKey) pan(next.x - previous.x, next.y - previous.y);
     else {
       yaw -= (next.x - previous.x) * 0.004;
       pitch = Math.max(0.03, Math.min(1.48, pitch + (next.y - previous.y) * 0.004));
@@ -101,6 +119,15 @@ export async function createSplatViewer(canvas: HTMLCanvasElement, scene: Viewer
   const contextMenu = (e: Event) => e.preventDefault();
   const keyDown = (e: KeyboardEvent) => {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '-', '='].includes(e.key)) e.preventDefault();
+    if(topDown){
+      if(e.key==='ArrowLeft')pan(28,0);
+      if(e.key==='ArrowRight')pan(-28,0);
+      if(e.key==='ArrowUp')pan(0,28);
+      if(e.key==='ArrowDown')pan(0,-28);
+      if(e.key==='+'||e.key==='=')zoom(.9);
+      if(e.key==='-')zoom(1.1);
+      return;
+    }
     if (e.key === 'ArrowLeft') yaw += 0.1;
     if (e.key === 'ArrowRight') yaw -= 0.1;
     if (e.key === 'ArrowUp') pitch = Math.min(1.48, pitch + 0.08);
@@ -153,8 +180,9 @@ export async function createSplatViewer(canvas: HTMLCanvasElement, scene: Viewer
   app.on('update', (dt: number) => {
     const position = camera.getPosition().clone();
     if(walk){const state=walk.update(readyAt?dt:0);position.set(...state.camera);target.set(...state.target);}
+    else if(topDown)position.copy(desired);
     else position.lerp(position, desired, 1 - Math.pow(0.002, dt));
-    camera.setPosition(position); camera.lookAt(target);
+    camera.setPosition(position); camera.lookAt(target,topDown?topUp:pc.Vec3.UP);
     if(scene.markers?.length && scene.onMarkers){
       const width=canvas.clientWidth,height=canvas.clientHeight;
       scene.onMarkers(scene.markers.map(marker => {
@@ -239,6 +267,48 @@ export async function createSplatViewer(canvas: HTMLCanvasElement, scene: Viewer
       setTransform(t){splat.setPosition(...t.position);splat.setEulerAngles(...t.rotation);splat.setLocalScale(...t.scale);},
       setCameraOptions(o){Object.assign(scene,o);camera.camera!.fov=o.fov;},
       project(p){const v=new pc.Vec3(...p),screen=camera.camera!.worldToScreen(v);return {x:screen.x,y:screen.y,visible:v.clone().sub(camera.getPosition()).dot(camera.forward)>0};},
+      setFloorView(view,floorY,points,entry){
+        if(walk)return;
+        pointers.clear();
+        topDown=view==='top';
+        const lens=camera.camera!;
+        lens.projection=topDown?pc.PROJECTION_ORTHOGRAPHIC:pc.PROJECTION_PERSPECTIVE;
+        if(topDown){
+          const localBox=splat.gsplat?.customAabb;
+          const worldBox=localBox?new pc.BoundingBox():null;
+          if(worldBox&&localBox)worldBox.setFromTransformedAabb(localBox,splat.getWorldTransform());
+          const min=worldBox?.getMin(),max=worldBox?.getMax();
+          const frame=points.length?points:min&&max?[[min.x,min.z],[max.x,max.z]]:[];
+          const x=frame.map(point=>point[0]),z=frame.map(point=>point[1]);
+          const cx=frame.length?(Math.min(...x)+Math.max(...x))/2:entry.target[0];
+          const cz=frame.length?(Math.min(...z)+Math.max(...z))/2:entry.target[2];
+          const aspect=Math.max(.1,canvas.clientWidth/Math.max(1,canvas.clientHeight));
+          const halfHeight=frame.length?Math.max((Math.max(...x)-Math.min(...x))/aspect,Math.max(...z)-Math.min(...z))/2:5;
+          lens.orthoHeight=Math.max(1,halfHeight*1.2);
+          target.set(cx,floorY,cz);
+          desired.set(cx,Math.max(floorY+10,(max?.y??floorY)+2),cz);
+        }else{
+          const dx=entry.target[0]-entry.camera[0],dz=entry.target[2]-entry.camera[2];
+          const length=Math.hypot(dx,dz);
+          const ahead=Math.max(1,(entry.camera[1]-floorY)*2);
+          desired.set(...entry.camera);
+          target.set(entry.camera[0]+(length?dx/length:0)*ahead,floorY,entry.camera[2]+(length?dz/length:-1)*ahead);
+        }
+        syncOrbit();
+        camera.setPosition(desired);
+        camera.lookAt(target,topDown?topUp:pc.Vec3.UP);
+      },
+      pickGround(x,y,floorY){
+        const lens=camera.camera!;
+        const start=lens.screenToWorld(x,y,lens.nearClip);
+        const end=lens.screenToWorld(x,y,lens.farClip);
+        return intersectGround([start.x,start.y,start.z],[end.x,end.y,end.z],floorY);
+      },
+      projectGroundPolygon(points,floorY){
+        const lens=camera.camera!,origin=camera.getPosition(),forward=camera.forward;
+        const visible=clipGroundPolygon(points,([x,z])=>new pc.Vec3(x,floorY,z).sub(origin).dot(forward),lens.nearClip+.001);
+        return visible.map(([x,z])=>{const p=lens.worldToScreen(new pc.Vec3(x,floorY,z));return [p.x,p.y];});
+      },
       goToView(position, nextTarget) { if(walk) walk.goToView(position,nextTarget); else {desired.set(...position); target.set(...nextTarget); syncOrbit();} },
       stopMotion(){walk?.stop();pointers.clear();if(!walk){desired.copy(camera.getPosition());syncOrbit();}},
       setMove(x,z){walk?.setMove(x,z);},

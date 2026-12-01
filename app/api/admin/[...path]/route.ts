@@ -1,9 +1,9 @@
 import {env} from '@/lib/runtime/bindings';
-import {db,all,one,run,log,authenticate,json,body,SceneRow,AssetRow,JobRow,bucket} from '@/lib/admin/store';
+import {db,all,one,run,log,authenticate,json,body,SceneRow,AssetRow,bucket} from '@/lib/admin/store';
 import {HttpError,assertOrigin,requestOrigin,uid,now,digest,passwordHash,verifyPassword,safeEqual,resourceUrl} from '@/lib/admin/security';
 import {seed,saveScene,publish,syncPublishedModel,checkAssets,assetReferenced} from '@/lib/admin/content';
 import {validateDraft} from '@/lib/admin/validation';
-import {createUpload,uploadPart,finishUpload,abortUpload} from '@/lib/admin/uploads';
+import {createUpload,uploadPart,finishUpload,revalidateSog,abortUpload} from '@/lib/admin/uploads';
 export const dynamic='force-dynamic';
 const cookie=(req:Request,value:string,age:number)=>`campus_admin=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${requestOrigin(req).startsWith('https://')?'; Secure':''}`;
 async function route(req:Request,{params}:{params:Promise<{path:string[]}>}){
@@ -68,9 +68,10 @@ async function route(req:Request,{params}:{params:Promise<{path:string[]}>}){
   if(action==='assets'){
    if(!id&&method==='GET')return json(await all("SELECT * FROM assets WHERE json_extract(metadata,'$.legacyPath') IS NULL ORDER BY createdAt DESC"));
    if(!id&&method==='POST'){const input=await body(req);const result=await createUpload({name:input.name,files:input.files});await log(user.id,'upload-start',result.id);return json(result);}
+   if(sub==='revalidate'&&method==='POST'){const result=await revalidateSog(id);await log(user.id,'asset-revalidate',id);return json(result);}
    if(sub==='complete'&&method==='POST'){const result=await finishUpload(id);await log(user.id,'upload-complete',id);return json(result);}
    if(id&&method==='DELETE'){
-    if(await assetReferenced(id))throw new HttpError(409,'资源仍被草稿、历史版本或转换任务引用');
+    if(await assetReferenced(id))throw new HttpError(409,'资源仍被草稿或历史版本引用');
     const a=await one<AssetRow>('SELECT * FROM assets WHERE id=?',id);if(a&&JSON.parse(a.metadata).legacyPath)throw new HttpError(409,'原有模型资源需通过部署流程维护，不能在资源库删除');await abortUpload(id);if(a){let cursor:string|undefined;do{const list=await bucket().list({prefix:a.key,cursor});if(list.objects.length)await bucket().delete(list.objects.map(o=>o.key));cursor=list.truncated?list.cursor:undefined;}while(cursor);await run('DELETE FROM assets WHERE id=?',id);}await log(user.id,'delete-asset',id);return json({ok:true});
    }
   }
@@ -78,17 +79,7 @@ async function route(req:Request,{params}:{params:Promise<{path:string[]}>}){
    if(method==='GET')return json(await all('SELECT * FROM uploads WHERE assetId=?',id));
    if(method==='PUT')return json(await uploadPart(req,id,Number(sub)));
   }
-  if(action==='jobs'){
-   if(!id&&method==='GET')return json(await all('SELECT * FROM conversion_jobs ORDER BY createdAt DESC LIMIT 200'));
-   if(!id&&method==='POST'){
-    const input=await body(req),a=await one<AssetRow>('SELECT * FROM assets WHERE id=?',input.assetId);if(!a||!['uploaded','ready'].includes(a.status)||!['ply','splat','ksplat','spz','sog'].includes(a.format))throw new HttpError(400,'请先完整上传可转换的高斯模型');
-    const active=await one<JobRow>("SELECT * FROM conversion_jobs WHERE assetId=? AND state IN ('queued','validating','converting','uploading')",a.id);if(active)return json(active);
-    const jobId=uid();const inserted=await run('INSERT OR IGNORE INTO conversion_jobs (id,assetId,state,updatedAt,createdAt,attempt) VALUES (?,?,\'queued\',?,?,0)',jobId,a.id,now(),now());if(!inserted.meta.changes)return json(await one("SELECT * FROM conversion_jobs WHERE assetId=? AND state IN ('queued','validating','converting','uploading')",a.id));await log(user.id,'conversion-create',jobId);return json({id:jobId});
-   }
-   if(sub==='cancel'&&method==='POST'){await run("UPDATE conversion_jobs SET state='cancelled',lease=NULL,leaseUntil=NULL,updatedAt=? WHERE id=? AND state IN ('queued','validating','converting','uploading')",now(),id);await log(user.id,'conversion-cancel',id);return json({ok:true});}
-   if(sub==='retry'&&method==='POST'){const retried=await run("UPDATE OR IGNORE conversion_jobs SET state='queued',error=NULL,lease=NULL,leaseUntil=NULL,startedAt=NULL,updatedAt=? WHERE id=? AND state IN ('failed','cancelled')",now(),id);if(!retried.meta.changes)throw new HttpError(409,'任务状态不可重试，或该源文件已有其他任务进行中');await log(user.id,'conversion-retry',id);return json({ok:true});}
-  }
-  if(action==='health'&&method==='GET')return json({nodes:await all('SELECT * FROM conversion_nodes'),storage:await one('SELECT COALESCE(SUM(bytes),0) AS bytes,COUNT(*) AS count FROM assets'),jobs:await all('SELECT state,COUNT(*) AS count FROM conversion_jobs GROUP BY state')});
+  if(action==='health'&&method==='GET')return json({storage:await one('SELECT COALESCE(SUM(bytes),0) AS bytes,COUNT(*) AS count FROM assets')});
   if(action==='audit'&&method==='GET')return json(await all('SELECT * FROM audit_log ORDER BY createdAt DESC LIMIT 200'));
   if(action==='backup'&&method==='GET')return json({schemaVersion:1,exportedAt:now(),scenes:await all('SELECT * FROM scenes'),releases:await all('SELECT * FROM releases'),assets:await all('SELECT * FROM assets'),settings:await all('SELECT * FROM settings')},200,{'Content-Disposition':'attachment; filename="campus-backup.json"'});
   if(action==='settings'){

@@ -85,6 +85,6 @@ export async function publish(id:string,revision:number,adminId:string,releaseId
 }
 export async function assetReferenced(id:string){
  const needle=`/api/assets/${id}/`;
- return Boolean(await one('SELECT id FROM scenes WHERE instr(draft,?)>0 OR instr(published,?)>0 LIMIT 1',needle,needle)||await one('SELECT id FROM releases WHERE instr(data,?)>0 LIMIT 1',needle)||await one("SELECT id FROM conversion_jobs WHERE (assetId=? OR resultId=?) AND state NOT IN ('failed','cancelled') LIMIT 1",id,id));
+ return Boolean(await one('SELECT id FROM scenes WHERE instr(draft,?)>0 OR instr(published,?)>0 LIMIT 1',needle,needle)||await one('SELECT id FROM releases WHERE instr(data,?)>0 LIMIT 1',needle));
 }
 export {dependencyPaths,all};

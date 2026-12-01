@@ -75,8 +75,43 @@
 .viewerGate>p:not(.kicker){max-width:480px;margin:17px 0 28px;color:rgba(255,255,255,.66);line-height:1.8}
 .viewerGate small{margin-top:15px;color:rgba(255,255,255,.42)}
 .pulse{animation:pulse 1.6s infinite}
-.progress{width:min(360px,70vw);height:3px!important;margin-top:28px;background:rgba(255,255,255,.14)!important}
-.progress>div{background:var(--accent)!important}
+.waveProgress{
+ --wave-progress-length:366px;--wave-progress-period:12.669231s;
+ width:min(396px,82vw,100%);padding-inline:18px;color:var(--accent);
+}
+.waveProgressTrack{position:relative;height:32px}
+.waveProgressTrack::before{content:"";position:absolute;inset:auto 0 0;height:4px;border-radius:2px;background:#d1e2f2}
+.waveProgressPosition{position:relative;height:100%;transition:width 220ms ease-out}
+.waveProgressPosition[data-docked]{transition:none}
+.waveProgressWater{
+ position:absolute;inset:auto 0 0;height:9px;border-radius:0 0 2px 2px;background:currentColor;
+ mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'366'%20height%3D'9'%20viewBox%3D'0%200%20366%209'%3E%3Cpath%20d%3D'M0%204Q13%20-2%2026%204T52%204Q64%20-1.53846%2076%204T100%204Q114%20-2.46154%20128%204T156%204Q168.5%20-1.76923%20181%204T206%204Q219.5%20-2.23077%20233%204T260%204Q272.75%20-1.88462%20285.5%204T311%204Q324.75%20-2.34615%20338.5%204T366%204V9H0Z'%2F%3E%3C%2Fsvg%3E");
+ mask-repeat:repeat-x;mask-size:var(--wave-progress-length) 9px;mask-position:right 0 top 0;
+ animation:waveProgressDrift var(--wave-progress-period) linear infinite;
+}
+.waveProgressBoat{position:absolute;left:100%;bottom:2px;overflow:visible;transform:translateX(-50%);transform-origin:50% 85%;animation:waveProgressRock var(--wave-progress-period) infinite}
+.waveProgressPosition[data-docked] :is(.waveProgressWater,.waveProgressBoat){animation:none}
+/* Anchor the 366px tile at the boat. Each wave's amplitude is proportional to its width, so the slopes match at each join. */
+@keyframes waveProgressDrift{to{mask-position:right calc(0px - var(--wave-progress-length)) top 0}}
+/* The tile moves right, so the boat samples the seven waves from right to left. */
+@keyframes waveProgressRock{
+ 0%,15.027322%,28.961749%,43.715847%,57.377049%,72.677596%,85.79235%,100%{transform:translate(-50%,0) rotate(-5deg);animation-timing-function:cubic-bezier(.333,.667,.667,1)}
+ 7.513661%,21.994536%,36.338798%,50.546448%,65.027322%,79.234973%,92.896175%{transform:translate(-50%,0) rotate(5deg);animation-timing-function:cubic-bezier(.333,.667,.667,1)}
+ 3.756831%{transform:translate(-50%,3.17308px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 11.270492%{transform:translate(-50%,-3.17308px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 18.510929%{transform:translate(-50%,2.94231px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 25.478142%{transform:translate(-50%,-2.94231px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 32.650273%{transform:translate(-50%,3.11538px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 40.027322%{transform:translate(-50%,-3.11538px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 47.131148%{transform:translate(-50%,2.88462px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 53.961749%{transform:translate(-50%,-2.88462px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 61.202186%{transform:translate(-50%,3.23077px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 68.852459%{transform:translate(-50%,-3.23077px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 75.956284%{transform:translate(-50%,2.76923px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 82.513661%{transform:translate(-50%,-2.76923px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 89.344262%{transform:translate(-50%,3px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+ 96.448087%{transform:translate(-50%,-3px) rotate(0deg);animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+}
 .fallbackLink{margin-top:18px;color:#fff;font-size:.84rem}
 .viewerHint{position:absolute;z-index:5;top:22px;left:22px;display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid rgba(255,255,255,.12);color:rgba(255,255,255,.72);background:rgba(255,255,255,.94);font-size:.72rem;backdrop-filter:blur(8px)}
 .viewerHint svg{width:15px}
@@ -185,10 +220,10 @@
 .performanceInfo summary{cursor:pointer}
 .performanceInfo button{margin-left:8px;text-decoration:underline;color:var(--accent);cursor:pointer}
 
-.progress[data-state="indeterminate"]>div{transform:none!important;animation:pulse 1.6s infinite;opacity:.6}
-
 @media(prefers-reduced-motion:reduce){.demoScene img,.cardImage img,.nav a:after{transition:none}
 .pulse{animation:none}
+.waveProgressPosition{transition:none}
+.waveProgressWater,.waveProgressBoat{animation:none}
 .page{scroll-behavior:auto}
 }
 
@@ -251,7 +286,6 @@
 .viewerGate small{color:#617b96}
 .fallbackLink{color:var(--brand)}
 
-.progress{background:#d1e2f2!important}
 .viewerHint{border-color:#c5d8eb;color:#315577;border-radius:3px}
 .viewerTools button{border-color:#bed3e7;color:var(--brand);border-radius:3px;box-shadow:0 2px 8px rgba(30,70,110,.06)}
 
@@ -356,18 +390,12 @@
 .placePanel {
   position:absolute;
   --popup-offscreen:translateX(calc(100% + 54px));
-  inset:auto 18px 88px auto;
+  inset:50% 18px auto auto;
+  translate:0 -50%;
   display:flex;
   flex-direction:column;
   width:min(var(--popup-width,320px), calc(100% - 36px));
   max-height:calc(100% - 176px);
-  overflow:hidden;
-  border:1px solid #cbddec;
-  border-top:3px solid var(--popup-color);
-  border-radius:14px;
-  color:var(--ink);
-  background:#fff;
-  box-shadow:0 10px 32px rgba(12,48,84,.17);
   transform:var(--popup-offscreen);
   opacity:0;
   visibility:hidden;
@@ -389,11 +417,43 @@
 @media(prefers-reduced-motion:reduce){
   .placePanel,.placePanel[data-open="true"]{transition:none}
 }
-.placePanel[data-popup-style="glass"] {
+.popupSurface {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  overflow:hidden;
+  border:1px solid #cbddec;
+  border-top:3px solid var(--popup-color);
+  border-radius:14px;
+  color:var(--ink);
+  background:#fff;
+  box-shadow:0 10px 32px rgba(12,48,84,.17);
+}
+@media (any-hover:hover) and (any-pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .placePanel[data-pointer-effects="true"] > .popupSurface {
+    transform:perspective(900px) rotateX(var(--popup-tilt-x,0deg)) rotateY(var(--popup-tilt-y,0deg));
+    transition:transform .22s ease-out;
+  }
+  .placePanel[data-pointer-effects="true"] > .popupSurface::after {
+    content:"";
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    background:radial-gradient(ellipse 160px 128px at var(--popup-light-x,50%) var(--popup-light-y,50%),
+      color-mix(in srgb,var(--popup-color) 14%,transparent),transparent);
+    opacity:0;
+    transition:opacity .22s ease-out;
+  }
+  .placePanel[data-open="true"][data-pointer-effects="true"][data-hovering="true"] > .popupSurface::after {
+    opacity:1;
+  }
+}
+.placePanel[data-popup-style="glass"] > .popupSurface {
   background:rgba(248,252,255,.93);
   backdrop-filter:blur(15px);
 }
-.placePanel[data-popup-style="minimal"] {
+.placePanel[data-popup-style="minimal"] > .popupSurface {
   border-radius:6px;
   box-shadow:none;
 }
@@ -446,10 +506,11 @@
   .placePanel {
     --popup-offscreen:translateY(calc(100% + 44px));
     inset:auto 8px 8px;
+    translate:none;
     width:auto;
     max-height:calc(50% - 8px);
-    border-radius:14px 14px 8px 8px;
   }
+  .placePanel:not([data-popup-style="minimal"]) > .popupSurface {border-radius:14px 14px 8px 8px}
   .popupHeader {padding-top:8px;padding-bottom:6px}
   .popupHeading h3 {-webkit-line-clamp:2}
   .popupImage {max-height:150px}
