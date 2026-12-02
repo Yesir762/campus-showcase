@@ -26,3 +26,25 @@ test('drag look keeps eye level, ignores second pointer, and valid teleport stop
  c.setMove(1,0);c.goToView([2,1.6,2],[2,1.6,1]);assert.deepEqual(c.update(.1).camera,[2,1.6,2]);
  assert.throws(()=>c.goToView([20,1.6,2],[20,1.6,1]));c.destroy();
 });
+test('keyboard and analog input both slide along an obstacle and can step away',()=>{
+ Object.assign(globalThis,{window:new EventTarget(),document:new EventTarget()});
+ const el=new Canvas();
+ const camera:[number,number,number]=[3.75,1.6,5],target:[number,number,number]=[3.75,1.6,4];
+ const obstacleNav:Navigation={...nav,obstacles:[[[4,2],[5,2],[5,8],[4,8]]]};
+ const c=createWalkController(el as unknown as HTMLCanvasElement,obstacleNav,{camera,target});
+ try{
+  el.dispatchEvent(key('keydown','d'));
+  el.dispatchEvent(key('keydown','w'));
+  const keyboard=c.update(.1).camera;
+  assert.equal(keyboard[0],camera[0]);
+  assert.ok(keyboard[2]<camera[2]);
+
+  c.goToView(camera,target);
+  c.setMove(1,-1);
+  assert.deepEqual(c.update(.1).camera,keyboard);
+  c.setMove(-1,0);
+  assert.ok(c.update(.1).camera[0]<camera[0]);
+ }finally{
+  c.destroy();
+ }
+});

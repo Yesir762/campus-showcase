@@ -1,0 +1,77 @@
+.link[data-scene-pressed='true'],
+.link:active {
+  scale: .98;
+  transition: scale 90ms ease-out;
+}
+
+.link [data-scene-arrow] {
+  display: inline-block;
+  vertical-align: middle;
+  transition: transform 90ms ease-out;
+}
+
+.link[data-scene-pressed='true'] [data-scene-arrow],
+.link:active [data-scene-arrow] {
+  transform: translateX(4px);
+}
+
+.overlay {
+  position: fixed;
+  z-index: 2100;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+  pointer-events: none;
+}
+
+.wave {
+  position: absolute;
+  /* The curved corners stay beyond the viewport during the route swap. */
+  inset: -20%;
+  border-radius: 55% 42% 48% 58% / 13% 9% 12% 14%;
+  background: var(--primary, #005bac);
+  pointer-events: auto;
+  animation: wave-in var(--scene-cover) cubic-bezier(.45,0,.25,1) var(--scene-press) both;
+}
+
+.wave[data-coverage='forced'] {
+  animation: none;
+  transform: translateY(0);
+}
+
+.overlay[data-revealing='true'] .wave {
+  animation: wave-out var(--scene-reveal) cubic-bezier(.45,0,.35,1) both;
+  pointer-events: none;
+}
+
+.status {
+  position: absolute;
+  inset: auto 24px max(clamp(32px, 9vh, 96px), env(safe-area-inset-bottom));
+  margin: 0;
+  color: #fff;
+  font-size: .85rem;
+  letter-spacing: .08em;
+  text-align: center;
+}
+
+@keyframes wave-in {
+  from { transform: translateY(88%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes wave-out {
+  from { transform: translateY(0); }
+  to { transform: translateY(-88%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay { display: none; }
+  .link[data-scene-pressed='true'],
+  .link:active,
+  .link [data-scene-arrow] {
+    scale: none;
+    transform: none;
+    transition: none;
+  }
+}

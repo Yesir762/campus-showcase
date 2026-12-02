@@ -362,6 +362,29 @@
 /* Editorial typography and masked, deliberately paced motion. */
 .lineMask{display:block;overflow:hidden;padding-bottom:.08em;line-height:1.03}.lineMask>span{display:block;transform-origin:50% 100%}
 .hero .motionTitle>.lineMask{display:block}.hero .motionTitle>.lineMask>span{display:block}
+/* The entrance focuses this heading to establish the reading position. */
+.hero .motionTitle[tabindex="-1"]:focus-visible{outline:none}
+
+@media (prefers-reduced-motion:no-preference) {
+  [data-home-return="waiting"] .hero [data-hero-line] {transform:translateY(110%)}
+  [data-home-return="waiting"] .hero [data-hero-copy] {visibility:hidden}
+  [data-home-return="playing"] .hero [data-hero-line] {
+    animation:home-title-rise 520ms cubic-bezier(.16,1,.3,1) both;
+    animation-delay:calc(var(--hero-line-index, 0) * 90ms);
+  }
+  [data-home-return="playing"] .hero [data-hero-copy] {
+    animation:home-copy-rise 400ms cubic-bezier(.16,1,.3,1) 240ms both;
+  }
+  [data-home-return="playing"] .hero .heroActions {animation-delay:320ms}
+}
+@keyframes home-title-rise {
+  from {transform:translateY(110%)}
+  to {transform:translateY(0)}
+}
+@keyframes home-copy-rise {
+  from {transform:translateY(16px);opacity:0}
+  to {transform:translateY(0);opacity:1}
+}
 .englishTitle{color:var(--brand);font-family:Arial,Helvetica,sans-serif;font-weight:600;font-size:clamp(72px,10vw,160px);letter-spacing:-.07em;line-height:.94;margin:0 0 48px;max-width:100%;overflow:hidden}
 .aboutSection{grid-template-columns:1fr 1fr;gap:45px 90px;padding-block:145px}.aboutSection>.englishTitle{grid-column:1/-1;margin-bottom:16px}.catalogSection{padding-block:120px}.detailIntro>.englishTitle{margin:35px 0 50px;font-size:clamp(60px,8vw,130px)}
 .placesSection{display:block;padding-block:125px}.placesIntro{position:static;margin-bottom:60px;max-width:100%}.placesIntro>.englishTitle{margin-bottom:32px}.placesIntro>div{max-width:620px}.placeList{display:flex;flex-direction:column;gap:90px}.placeCard{display:grid;grid-template-columns:1.2fr .8fr;gap:70px;align-items:center}.placeCard:nth-child(even){grid-template-columns:.8fr 1.2fr}.placeCard:nth-child(even)>.cardImage{grid-column:2;grid-row:1}.placeCard:nth-child(even)>.cardCopy{grid-column:1;grid-row:1}.cardImage{position:relative;overflow:hidden;height:390px}.parallaxLayer{position:absolute;inset:-30px 0}.parallaxLayer img{width:100%;height:100%;object-fit:cover}.cardImage:hover img{transform:none}
@@ -389,28 +412,32 @@
 }
 .placePanel {
   position:absolute;
-  --popup-offscreen:translateX(calc(100% + 54px));
+  --popup-offset:translateX(24px);
+  --popup-enter-duration:240ms;
+  --popup-exit-duration:180ms;
   inset:50% 18px auto auto;
   translate:0 -50%;
   display:flex;
   flex-direction:column;
   width:min(var(--popup-width,320px), calc(100% - 36px));
   max-height:calc(100% - 176px);
-  transform:var(--popup-offscreen);
+  transform:var(--popup-offset);
   opacity:0;
   visibility:hidden;
-  transition:transform .24s cubic-bezier(.55,0,1,.45),opacity .2s ease,visibility 0s .24s;
+  transition:transform var(--popup-exit-duration) cubic-bezier(.4,0,.8,.55),
+    opacity var(--popup-exit-duration) ease-in,visibility 0s var(--popup-exit-duration);
 }
 .placePanel[data-open="true"] {
   transform:translate(0);
   opacity:1;
   visibility:visible;
   pointer-events:auto;
-  transition:transform .34s cubic-bezier(.16,1,.3,1),opacity .25s ease;
+  transition:transform var(--popup-enter-duration) cubic-bezier(.16,1,.3,1),
+    opacity var(--popup-enter-duration) ease-out;
 }
 @starting-style {
   .placePanel[data-open="true"] {
-    transform:var(--popup-offscreen);
+    transform:var(--popup-offset);
     opacity:0;
   }
 }
@@ -504,7 +531,9 @@
 
 @media (max-width:900px) {
   .placePanel {
-    --popup-offscreen:translateY(calc(100% + 44px));
+    --popup-offset:translateY(20px);
+    --popup-enter-duration:220ms;
+    --popup-exit-duration:160ms;
     inset:auto 8px 8px;
     translate:none;
     width:auto;
@@ -515,6 +544,14 @@
   .popupHeading h3 {-webkit-line-clamp:2}
   .popupImage {max-height:150px}
   .experience[data-place-open="true"] .viewTabs {
+    inset:76px 12px auto;
+    max-width:none;
+    transform:none;
+  }
+}
+
+@media (max-width:900px) and (prefers-reduced-motion:no-preference) {
+  .experience[data-place-visible="true"] .viewTabs {
     inset:76px 12px auto;
     max-width:none;
     transform:none;

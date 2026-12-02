@@ -55,6 +55,7 @@ export function SceneExperience({scene,bindings,definition,hotspotPopupEffects=t
  const hasHotspots=bindings.markers.some(marker=>marker.enabled!==false);
  const hotspotAction=hotspotsHidden?'显示热点':'隐藏热点';
  const [lastPlaceId,setLastPlaceId]=useState<string|null>(null);
+ const [placeVisible,setPlaceVisible]=useState(false);
  // Keep the last card mounted while its exit transition finishes.
  if(selected!==null&&selected!==lastPlaceId)setLastPlaceId(selected);
  const [metrics,setMetrics]=useState<ViewerMetrics|null>(null),[progress,setProgress]=useState<ViewerProgress>({phase:'download'}),[fading,setFading]=useState(false);
@@ -125,6 +126,19 @@ export function SceneExperience({scene,bindings,definition,hotspotPopupEffects=t
  },[selected,fullscreen,dismissPlace]);
  const walk=definition.mode==='walk';const variant=scene.variants.find(v=>v.id===variantId);const place=definition.content.find(c=>c.id===(selected??lastPlaceId));
  const placeOpen=Boolean(selected&&place);
+ if(placeOpen&&!placeVisible)setPlaceVisible(true);
+ useEffect(()=>{
+  if(placeOpen||!placeVisible)return;
+  const panel=popupPanel.current;
+  const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const duration=panel ? Number.parseFloat(getComputedStyle(panel).getPropertyValue('--popup-exit-duration')) : 0;
+  // Opacity normally releases the layout. Cover interrupted or skipped transitions too.
+  const release=()=>setPlaceVisible(false);
+  const timer=window.setTimeout(release,media.matches||!duration ? 0 : duration+48);
+  const onPreferenceChange=(event:MediaQueryListEvent)=>{if(event.matches)release();};
+  media.addEventListener('change',onPreferenceChange);
+  return()=>{window.clearTimeout(timer);media.removeEventListener('change',onPreferenceChange);};
+ },[placeOpen,placeVisible]);
  const selectedMarker=bindings.markers.find(m=>m.placeId===place?.id);
  const popup=selectedMarker?.appearance;
  const mobileLabel=`${scene.mobileLabel} · ${resourceSize(scene.mobileBytes)}`;
@@ -170,7 +184,7 @@ export function SceneExperience({scene,bindings,definition,hotspotPopupEffects=t
  return <>
   <section id="campus-3d" className={styles.experienceSection}><div className={styles.sectionHeading}><div><p className={styles.kicker}>{walk?'展厅漫游':'数字校园'}</p><h2>{walk?'走进空间，探索航海文化':'在浏览器里，漫游校园光影'}</h2></div><div className={styles.sceneStatus}><span className={styles.statusDot}/><div><b>{scene.label}</b><small>更新于 {scene.updatedAt}</small></div></div></div>
    {mobile?<div className={styles.modelControls}><span>{scene.mobileUrl?mobileLabel:'手机轻量资源准备中'}</span></div>:scene.variants.length>0&&<div className={styles.modelControls}><div className={styles.modelPicker}><span>模型精度</span><GlideSelect value={variantId} options={scene.variants.filter(v=>diagnostic||!v.diagnostic).map(v=>({value:v.id,label:v.label,tag:v.bytes?`${(v.bytes/1000000).toFixed(1)} MB`:'按需'}))} onChange={value=>{stop();setVariantId(value);setViewId(bindings.camera.initialViewId);setSelected(null);setError('');setState('idle');}} ariaLabel="模型精度" size="lg" menuWidth={340} accentColor="var(--brand)" surfaceColor="#ffffff" highlightColor="#deedfc" textColor="#234c74" radius={10} /></div><span>{resourceSize(variant?.bytes)}{variant?.points?` · ${(variant.points/10000).toFixed(0)} 万点`:''} · 切换后点击载入</span></div>}
-   <div data-model-active={state==='loading'||state==='ready'} ref={stage} data-place-open={placeOpen} className={`${styles.experience} ${fullscreen?styles.pageFullscreen:''}`} role={fullscreen?'dialog':undefined} aria-modal={fullscreen||undefined} aria-label={fullscreen?'三维校园全屏浏览':undefined}>
+   <div data-model-active={state==='loading'||state==='ready'} ref={stage} data-place-open={placeOpen} data-place-visible={placeVisible} className={`${styles.experience} ${fullscreen?styles.pageFullscreen:''}`} role={fullscreen?'dialog':undefined} aria-modal={fullscreen||undefined} aria-label={fullscreen?'三维校园全屏浏览':undefined}>
     <div className={styles.viewer}><canvas ref={canvas} className={styles.canvas} tabIndex={0} aria-label={`${definition.title}三维画布，${instruction}`}/>
      <ModelGate state={state} progress={progress} notice={mobile?`手机使用${mobileLabel}。${walk?'左侧摇杆移动，右侧滑动观察。':'单指旋转，双指缩放与平移。'}`:scene.modelNotice} label={mobile?mobileLabel:variant?.label??scene.label} onStart={start}/>
      {state==='ready'&&<><div className={styles.viewerHint}>{mobile&&walk?'左侧移动 · 右侧滑动观察':instruction}</div>{!hotspotsHidden&&markers.filter(m=>m.visible).map(m=>{
@@ -216,6 +230,7 @@ export function SceneExperience({scene,bindings,definition,hotspotPopupEffects=t
      onPointerMove={movePopupLight}
      onPointerLeave={resetPopupEffects}
      onPointerCancel={resetPopupEffects}
+     onTransitionEnd={event=>{if(!placeOpen&&event.target===event.currentTarget&&event.propertyName==='opacity')setPlaceVisible(false);}}
      data-open={placeOpen}
      inert={!placeOpen}
      data-popup-style={popup?.style??'card'}

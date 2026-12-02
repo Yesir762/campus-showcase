@@ -1,14 +1,15 @@
 'use client';
 import {createContext,useContext,useLayoutEffect,useRef} from 'react';
-import type {ReactNode} from 'react';
+import type {CSSProperties,ReactNode} from 'react';
 import type gsap from 'gsap';
 import {loadMotion} from '@/lib/motion-client';
 import type {ScrollTrigger as ScrollTriggerType} from 'gsap/ScrollTrigger';
 import styles from '@/app/page.module.css';
 export const MotionReadyContext=createContext(true);
 export const MotionPlayingContext=createContext(true);
+export const HomeReturnHeroContext=createContext(false);
 export function CampusTitle({text}:{text:string}) {
- return <h1 className={styles.motionTitle}>{text.split('\n').map(line=><span className={styles.lineMask} key={line}><span data-hero-line>{line}</span></span>)}</h1>;
+ return <h1 className={styles.motionTitle}>{text.split('\n').map((line,index)=><span className={styles.lineMask} key={index} style={{'--hero-line-index':index} as CSSProperties}><span data-hero-line>{line}</span></span>)}</h1>;
 }
 export function SectionTitle({english}:{english:string}) {
  return <div className={styles.englishTitle} aria-hidden="true">{english.split('\n').map(line=><div className={styles.lineMask} key={line}><span data-motion-title>{line}</span></div>)}</div>;
@@ -18,6 +19,7 @@ export function Reveal({children,delay=0}:{children:ReactNode;delay?:number}) {
 }
 export function CreativeMotion({children}:{children:ReactNode}) {
  const scope=useRef<HTMLDivElement>(null),ready=useContext(MotionReadyContext),playing=useContext(MotionPlayingContext);
+ const returningHome=useContext(HomeReturnHeroContext);
  const heroTimeline=useRef<gsap.core.Timeline|null>(null),playingRef=useRef(playing);
  // Media-query rebuilds must use the current playback state, not the click-time closure.
  useLayoutEffect(()=>{playingRef.current=playing;},[playing]);
@@ -37,7 +39,7 @@ export function CreativeMotion({children}:{children:ReactNode}) {
    const factor=small?.8:1;
    const timelines:{section:HTMLElement;tl:gsap.core.Timeline}[]=[];
    const hero=root.querySelector<HTMLElement>('[data-hero]');
-   if(hero&&!location.hash){
+   if(hero&&!location.hash&&!returningHome){
     // Prepare once beneath the opaque entrance; keep the whole intro paused until
     // the pixel overlay is removed, then continue this same timeline from its start.
     const tl=gsap.timeline({paused:!playingRef.current,defaults:{ease:'power4.out',duration:1.2*factor}});
@@ -80,7 +82,7 @@ export function CreativeMotion({children}:{children:ReactNode}) {
   return()=>{heroTimeline.current=null;alive=false;resizeObserver.disconnect();cancelAnimationFrame(refreshFrame);images.forEach(image=>image.removeEventListener('load',refresh));media.revert();};
   },scope);}).catch(()=>{});
   return()=>{active=false;context?.revert();};
- },[ready]);
+ },[ready,returningHome]);
  useLayoutEffect(()=>{if(playing)heroTimeline.current?.play();},[playing,ready]);
  return <div ref={scope}>{children}</div>;
 }

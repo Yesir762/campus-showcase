@@ -6,12 +6,21 @@ import styles from './home-entrance.module.css';
 import {BrandIcon} from './brand-icon';
 import type gsap from 'gsap';
 import {loadMotion} from '@/lib/motion-client';
-import {MotionReadyContext,MotionPlayingContext} from './campus-motion';
+import {HomeReturnHeroContext,MotionReadyContext,MotionPlayingContext} from './campus-motion';
+import {useHomeReturn} from './scene-navigation';
 import {pixelGrid,pixelClipPath} from '@/lib/pixel-dissolve';
 const sessionKey='yunman-wuli:entered:v1';
 let enteredInMemory=false;
+function rememberEntry(){
+ enteredInMemory=true;
+ try {sessionStorage.setItem(sessionKey,'1');} catch {}
+}
 export function HomeEntrance({children}:{children:ReactNode}) {
- const [show,setShow]=useState(true),[leaving,setLeaving]=useState(false),[ready,setReady]=useState(false),[transitioning,setTransitioning]=useState(false);
+ const homeReturn=useHomeReturn();
+ const [returnMode,setReturnMode]=useState(homeReturn);
+ if(homeReturn&&homeReturn!==returnMode)setReturnMode(homeReturn);
+ const [showOpening,setShow]=useState(true),[leaving,setLeaving]=useState(false),[ready,setReady]=useState(false),[transitioning,setTransitioning]=useState(false);
+ const show=showOpening&&!returnMode;
  const [reduced,setReduced]=useState(true),[mobile,setMobile]=useState(false);
  const [openingDone,setOpeningDone]=useState(false);
  const [wordSize,setWordSize]=useState<number|undefined>();
@@ -27,6 +36,7 @@ export function HomeEntrance({children}:{children:ReactNode}) {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   if(entered)setShow(false);
  },[]);
+ useLayoutEffect(()=>{if(returnMode)rememberEntry();},[returnMode]);
  useEffect(()=>{
   const reduce=matchMedia('(prefers-reduced-motion: reduce)'),touch=matchMedia('(pointer: coarse)');
   const update=()=>{setReduced(reduce.matches);setMobile(touch.matches);};update();
@@ -40,7 +50,19 @@ export function HomeEntrance({children}:{children:ReactNode}) {
   return()=>{alive=false;};
  },[show,reduced]);
  useLayoutEffect(()=>{
-  if(!show)return;
+  if(!show){
+   if(finished.current){
+    window.scrollTo({top:0,left:0,behavior:'instant'});
+    const title=content.current?.querySelector<HTMLElement>('[data-hero] h1');
+    if(title){title.setAttribute('tabindex','-1');title.focus({preventScroll:true});}
+   }else if(location.hash){
+    // The initial scroll lock can interrupt the browser's first anchor scroll.
+    let anchor:HTMLElement|null=null;
+    try {anchor=document.getElementById(decodeURIComponent(location.hash.slice(1)));} catch {}
+    if(anchor&&content.current?.contains(anchor))anchor.scrollIntoView({behavior:'instant'});
+   }
+   return;
+  }
   const overflow=document.body.style.overflow;document.body.style.overflow='hidden';
   gate.current?.focus({preventScroll:true});
   return()=>{document.body.style.overflow=overflow;};
@@ -74,19 +96,14 @@ export function HomeEntrance({children}:{children:ReactNode}) {
   cancelTransition.current();
   clearTimeout(timer.current);
   setShow(false);
-  // Defer focus/anchor positioning until the overlay and inert flag are gone.
-  timer.current=setTimeout(()=>{
-   let anchor:HTMLElement|null=null;
-   try {anchor=location.hash?document.getElementById(decodeURIComponent(location.hash.slice(1))):null;} catch {}
-   const target=anchor??content.current?.querySelector<HTMLElement>('h1');
-   if(target){target.setAttribute('tabindex','-1');target.focus({preventScroll:true});if(anchor)target.scrollIntoView({behavior:'instant'});}
-  },0);
  },[]);
  const enter=useCallback((point?:{x:number;y:number})=>{
   if(entering.current)return;
   // Freeze the current opening frame. Reverting or completing it here causes a visible jump.
-  entering.current=true;opening.current?.pause();enteredInMemory=true;
-  try {sessionStorage.setItem(sessionKey,'1');} catch {}
+  entering.current=true;opening.current?.pause();rememberEntry();
+  // Position the homepage while it is still fully covered by the opening.
+  if(location.hash)history.replaceState(history.state,'',location.pathname+location.search);
+  window.scrollTo({top:0,left:0,behavior:'instant'});
   if(reduced){finish();return;}
   setTransitioning(true);
   const element=gate.current;
@@ -137,8 +154,8 @@ export function HomeEntrance({children}:{children:ReactNode}) {
   }catch{fallback();}
  },[reduced,mobile,finish]);
 
- return <MotionReadyContext.Provider value={!show||transitioning}><MotionPlayingContext.Provider value={!show}>
-  <div ref={content} inert={show} aria-hidden={show||undefined}>{children}</div>
+ return <HomeReturnHeroContext.Provider value={Boolean(returnMode)}><MotionReadyContext.Provider value={!show||transitioning}><MotionPlayingContext.Provider value={!show}>
+  <div ref={content} inert={show} aria-hidden={show||undefined} data-home-return={returnMode==='waiting'?(homeReturn?'waiting':'playing'):undefined}>{children}</div>
   {show&&<div ref={gate} className={`${styles.entrance} ${leaving?styles.leaving:''} ${transitioning?styles.transitioning:''}`} role="dialog" aria-modal="true" aria-labelledby="entrance-title" tabIndex={-1} onClick={e=>enter(e.detail?{x:e.clientX,y:e.clientY}:undefined)} onKeyDown={e=>{
    if(e.key==='Enter'||e.key===' '){e.preventDefault();enter();}
    if(e.key==='Tab'){e.preventDefault();gate.current?.querySelector<HTMLButtonElement>('button')?.focus();}
@@ -152,5 +169,5 @@ export function HomeEntrance({children}:{children:ReactNode}) {
    </div><p data-opening data-opening-copy className={styles.tagline}>让校园风景，触手可及</p><div className={styles.divider}/><button type="button" data-opening data-opening-copy className={styles.enter}><span className={styles.enterDot} aria-hidden="true"/>点击任意位置，开启校园之旅<span aria-hidden="true">↗</span></button></div>
    <div data-opening data-opening-copy className={styles.footer}><span>主校区 · 航海楼 · 航海博物馆</span><span>云漫武理 / 校园风光测试预览</span></div>
   </div>}
- </MotionPlayingContext.Provider></MotionReadyContext.Provider>;
+ </MotionPlayingContext.Provider></MotionReadyContext.Provider></HomeReturnHeroContext.Provider>;
 }
