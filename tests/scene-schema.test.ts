@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {sceneSchema,resolveScene,walkPreviewIssue} from '../lib/scene-schema.ts';
-import {isWalkable,moveWithinBounds,type Point2} from '../lib/walk-geometry.ts';
+import {edgeDistance,isWalkable,moveWithinBounds,type Point2} from '../lib/walk-geometry.ts';
 const data=JSON.parse(fs.readFileSync(new URL('../config/scenes.json',import.meta.url),'utf8'));
 const main=()=>structuredClone(data.scenes[0]);
 test('main campus and museum resolve while navigation building is pending',()=>{
@@ -26,6 +26,25 @@ test('museum navigation leaves a loop around the central exhibit and blocks both
   assert.ok(Math.hypot(reached[0]-end[0],reached[1]-end[1])<0.001);
  }
  for(const p of [[0,0],[-2.4,-3],[-4,4]] satisfies Point2[])assert.equal(isWalkable(p,nav),false);
+});
+test('museum side display preserves the slide up to a second contact with the exterior wall',()=>{
+ const museum=resolveScene(sceneSchema.parse(data.scenes[2]));
+ const nav=museum.bindings?.navigation;
+ assert.ok(nav);
+ const start:Point2=[-2.610381944124639,-3.7833427049217523];
+ const input:Point2=[-0.016455436905136574,0.0073633277980183105];
+ const contact=moveWithinBounds(start,input,nav);
+
+ assert.ok(contact[0]<start[0]-.004);
+ assert.ok(isWalkable(contact,nav));
+ for(const poly of [nav.walkable[0],nav.obstacles[1]]){
+  const distance=Math.min(...poly.map((a,i)=>edgeDistance(contact,a,poly[(i+1)%poly.length])));
+  assert.ok(Math.abs(distance-nav.radius)<1e-7);
+ }
+ assert.deepEqual(moveWithinBounds(contact,input,nav),contact);
+ const retreat=moveWithinBounds(contact,[.02,.01],nav);
+ assert.ok(retreat[0]>contact[0]+.01);
+ assert.ok(isWalkable(retreat,nav));
 });
 test('bad active version and binding mismatch fail closed without losing content',()=>{
  const s=main();s.bindings[s.activeVersion].sceneVersion='wrong';const result=resolveScene(sceneSchema.parse(s));

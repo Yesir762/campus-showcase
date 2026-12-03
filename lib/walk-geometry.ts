@@ -29,59 +29,151 @@ function hasWalkableClearance(p: Point2, polygon: Point2[], clearance: number): 
 function blocksMovement(p: Point2, polygon: Point2[], clearance: number): boolean {
   return insidePolygon(p, polygon) || distanceToBoundary(p, polygon) < clearance;
 }
-export function isWalkable(p: Point2, nav: Navigation): boolean {
-  const clearance = nav.radius - 1e-7;
-  return nav.calibrated && nav.walkable.some(poly => hasWalkableClearance(p, poly, clearance))
+function hasClearance(p: Point2, nav: Navigation, clearance: number): boolean {
+  return nav.walkable.some(poly => hasWalkableClearance(p, poly, clearance))
     && !nav.obstacles.some(poly => blocksMovement(p, poly, clearance));
 }
 
-function slideAlongBoundary(position: Point2, next: Point2, step: Point2, nav: Navigation): Point2 {
-  const clearance = nav.radius - 1e-7;
-  const boundaries = nav.obstacles.filter(poly => blocksMovement(next, poly, clearance));
-  if (!nav.walkable.some(poly => hasWalkableClearance(next, poly, clearance))) {
-    boundaries.push(...nav.walkable.filter(poly => hasWalkableClearance(position, poly, clearance)));
-  }
+function clearanceTolerance(radius: number): number {
+  return Math.min(1e-7, radius * 1e-6);
+}
 
-  let best = position;
-  let bestProgress = 0;
-  for (const polygon of boundaries) {
+export function isWalkable(p: Point2, nav: Navigation): boolean {
+  return nav.calibrated && hasClearance(p, nav, nav.radius - clearanceTolerance(nav.radius));
+}
+
+const dot = (a: Point2, b: Point2) => a[0] * b[0] + a[1] * b[1];
+const along = (p: Point2, direction: Point2, distance: number): Point2 =>
+  [p[0] + direction[0] * distance, p[1] + direction[1] * distance];
+
+type SweepContact = { distance: number; normal: Point2 | null };
+
+function sweepCircle(position: Point2, direction: Point2, length: number, nav: Navigation, radius: number, epsilon: number): SweepContact | null {
+  // Walkability can change only at the sides or rounded ends of a radius-wide edge.
+  const crossings = [0, length];
+  const addCrossing = (distance: number) => {
+    if (distance > 0 && distance < length) crossings.push(distance);
+  };
+  for (const polygon of [...nav.walkable, ...nav.obstacles]) {
     for (let i = 0; i < polygon.length; i++) {
       const a = polygon[i], b = polygon[(i + 1) % polygon.length];
-      if (edgeDistance(next, a, b) >= clearance) continue;
-
-      // At a vertex, the normal points away from the vertex instead of being perpendicular to an edge.
-      const closest = closestPointOnEdge(position, a, b);
-      const normalX = position[0] - closest[0], normalZ = position[1] - closest[1];
-      const normalLengthSquared = normalX * normalX + normalZ * normalZ;
-      const inward = step[0] * normalX + step[1] * normalZ;
-      if (inward >= 0 || normalLengthSquared === 0) continue;
-
-      const x = step[0] - inward / normalLengthSquared * normalX;
-      const z = step[1] - inward / normalLengthSquared * normalZ;
-      const progress = x * step[0] + z * step[1];
-      if (progress <= bestProgress || Math.hypot(x, z) <= 1e-10) continue;
-
-      const candidate: Point2 = [position[0] + x, position[1] + z];
-      const midpoint: Point2 = [position[0] + x / 2, position[1] + z / 2];
-      if (isWalkable(candidate, nav) && isWalkable(midpoint, nav)) {
-        best = candidate;
-        bestProgress = progress;
+      const fromVertex: Point2 = [position[0] - a[0], position[1] - a[1]];
+      const across = fromVertex[0] * direction[1] - fromVertex[1] * direction[0];
+      if (Math.abs(across) < radius) {
+        const center = -dot(fromVertex, direction);
+        const halfChord = Math.sqrt((radius - across) * (radius + across));
+        addCrossing(center - halfChord);
+        addCrossing(center + halfChord);
       }
+
+      const edgeLength = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (edgeLength === 0) continue;
+      const tangent: Point2 = [(b[0] - a[0]) / edgeLength, (b[1] - a[1]) / edgeLength];
+      const normal: Point2 = [-tangent[1], tangent[0]];
+      const normalSpeed = dot(direction, normal);
+      if (normalSpeed === 0) continue;
+      for (const offset of [-radius, radius]) {
+        const distance = (offset - dot(fromVertex, normal)) / normalSpeed;
+        const edgePosition = dot(fromVertex, tangent) + distance * dot(direction, tangent);
+        if (edgePosition >= 0 && edgePosition <= edgeLength) addCrossing(distance);
+      }
+    }
+  }
+  crossings.sort((a, b) => a - b);
+
+  // Resolve intervals against the full region so overlapping walkable polygons can be crossed.
+  let previous = position;
+  for (let i = 1; i < crossings.length; i++) {
+    const distance = crossings[i - 1];
+    if (crossings[i] - distance <= epsilon) continue;
+    const probe = along(position, direction, (distance + crossings[i]) / 2);
+    if (hasClearance(probe, nav, radius - epsilon)) {
+      previous = probe;
+      continue;
+    }
+
+    const contact = along(position, direction, distance);
+    const blockers = nav.obstacles.filter(poly => blocksMovement(probe, poly, radius - epsilon));
+    if (!nav.walkable.some(poly => hasWalkableClearance(probe, poly, radius - epsilon))) {
+      blockers.push(...nav.walkable.filter(poly => hasWalkableClearance(previous, poly, radius - epsilon)));
+    }
+    let normal: Point2 | null = null;
+    let mostInward = -1e-10;
+    for (const polygon of blockers) {
+      for (let j = 0; j < polygon.length; j++) {
+        const closest = closestPointOnEdge(contact, polygon[j], polygon[(j + 1) % polygon.length]);
+        const x = contact[0] - closest[0], z = contact[1] - closest[1];
+        const separation = Math.hypot(x, z);
+        if (separation === 0 || Math.abs(separation - radius) > 4 * epsilon) continue;
+        const candidate: Point2 = [x / separation, z / separation];
+        const inward = dot(direction, candidate);
+        if (inward < mostInward) {
+          normal = candidate;
+          mostInward = inward;
+        }
+      }
+    }
+    return {distance, normal};
+  }
+  return null;
+}
+
+function clipAgainstContacts(delta: Point2, normals: Point2[]): Point2 {
+  const allows = (candidate: Point2) => normals.every(normal => dot(candidate, normal) >= -1e-12);
+  if (allows(delta)) return delta;
+
+  let best: Point2 = [0, 0];
+  let bestProgress = 0;
+  for (const normal of normals) {
+    const candidate = along(delta, normal, -dot(delta, normal));
+    const progress = dot(candidate, delta);
+    if (progress > bestProgress && allows(candidate)) {
+      best = candidate;
+      bestProgress = progress;
     }
   }
   return best;
 }
-// Sampling is bounded by the character radius, preventing a slow frame from crossing a thin wall.
+
 export function moveWithinBounds(start: Point2, delta: Point2, nav: Navigation): Point2 {
   if ((delta[0] === 0 && delta[1] === 0) || !isWalkable(start, nav)) return [...start];
-  const steps = Math.max(1, Math.ceil(Math.hypot(...delta) / Math.min(0.05, nav.radius / 4)));
-  const step: Point2 = [delta[0] / steps, delta[1] / steps];
+  const tolerance = clearanceTolerance(nav.radius);
+  const epsilon = tolerance / 8;
+  // Preserve starts already accepted within the existing clearance tolerance.
+  const radius = hasClearance(start, nav, nav.radius - epsilon) ? nav.radius : nav.radius - tolerance;
+  const travel = (position: Point2, direction: Point2, distance: number): Point2 => {
+    const destination = along(position, direction, distance);
+    if (isWalkable(destination, nav)) return destination;
+    // Keep the valid side if rounding puts the computed contact just beyond it.
+    let low = 0, high = distance;
+    while (high - low > epsilon) {
+      const middle = (low + high) / 2;
+      if (middle === low || middle === high) break;
+      if (isWalkable(along(position, direction, middle), nav)) low = middle;
+      else high = middle;
+    }
+    return along(position, direction, low);
+  };
+
   let position: Point2 = [...start];
-  for (let i = 0; i < steps; i++) {
-    const next: Point2 = [position[0] + step[0], position[1] + step[1]];
-    const candidate = isWalkable(next, nav) ? next : slideAlongBoundary(position, next, step, nav);
-    if (candidate === position) break;
-    position = candidate;
+  let remaining = delta;
+  let beforeClip = delta;
+  const normals: Point2[] = [];
+  for (let impact = 0; impact < 4; impact++) {
+    const length = Math.hypot(...remaining);
+    if (length <= epsilon) break;
+    const direction: Point2 = [remaining[0] / length, remaining[1] / length];
+    const hit = sweepCircle(position, direction, length, nav, radius, epsilon);
+    if (!hit) return travel(position, direction, length);
+
+    position = travel(position, direction, hit.distance);
+    if (!hit.normal) break;
+    if (hit.distance > epsilon || normals.length === 0) {
+      normals.length = 0;
+      beforeClip = along([0, 0], direction, length - hit.distance);
+    }
+    normals.push(hit.normal);
+    remaining = clipAgainstContacts(beforeClip, normals);
   }
   return position;
 }

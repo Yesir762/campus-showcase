@@ -4,6 +4,7 @@ import {HttpError,assertOrigin,requestOrigin,uid,now,digest,passwordHash,verifyP
 import {seed,saveScene,publish,syncPublishedModel,checkAssets,assetReferenced} from '@/lib/admin/content';
 import {validateDraft} from '@/lib/admin/validation';
 import {createUpload,uploadPart,finishUpload,revalidateSog,abortUpload} from '@/lib/admin/uploads';
+import {resolveSiteConfig,siteSchema} from '@/lib/campus-config';
 export const dynamic='force-dynamic';
 const cookie=(req:Request,value:string,age:number)=>`campus_admin=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${requestOrigin(req).startsWith('https://')?'; Secure':''}`;
 async function route(req:Request,{params}:{params:Promise<{path:string[]}>}){
@@ -83,8 +84,11 @@ async function route(req:Request,{params}:{params:Promise<{path:string[]}>}){
   if(action==='audit'&&method==='GET')return json(await all('SELECT * FROM audit_log ORDER BY createdAt DESC LIMIT 200'));
   if(action==='backup'&&method==='GET')return json({schemaVersion:1,exportedAt:now(),scenes:await all('SELECT * FROM scenes'),releases:await all('SELECT * FROM releases'),assets:await all('SELECT * FROM assets'),settings:await all('SELECT * FROM settings')},200,{'Content-Disposition':'attachment; filename="campus-backup.json"'});
   if(action==='settings'){
-   if(method==='GET')return json(await one('SELECT data FROM settings WHERE id=?','site'));
-   if(method==='PUT'){const input=await body(req);const {siteSchema}=await import('@/lib/campus-config');const value=siteSchema.parse(input);await run('UPDATE settings SET data=? WHERE id=?',JSON.stringify(value),'site');await log(user.id,'site-settings','site');return json({ok:true});}
+   if(method==='GET'){
+    const row=await one<{data:string}>('SELECT data FROM settings WHERE id=?','site');
+    return json(row ? {data:JSON.stringify(resolveSiteConfig(JSON.parse(row.data)))} : null);
+   }
+   if(method==='PUT'){const input=await body(req);const value=siteSchema.parse(input);await run('UPDATE settings SET data=? WHERE id=?',JSON.stringify(value),'site');await log(user.id,'site-settings','site');return json({ok:true});}
   }
   if(action==='validate-url'&&method==='POST'){const input=await body(req);return json({url:resourceUrl(input.url)});}
   throw new HttpError(404,'接口不存在');

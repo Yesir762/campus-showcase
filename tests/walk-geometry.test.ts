@@ -30,6 +30,32 @@ test('collision preserves movement along a slanted edge',()=>{
  assert.ok(Math.abs(end[0]-start[0]-.05)<1e-8 && Math.abs(end[1]-start[1]-.05)<1e-8);
  assert.ok(isWalkable(end,diagonalWall));
 });
+test('held input slides at shallow and steep angles from either direction',()=>{
+ for(const inward of [.001,.03,.09])for(const tangent of [-.045,.045]){
+  let p: [number, number]=[3.75,5];
+  for(let frame=0;frame<10;frame++){
+   p=moveWithinBounds(p,[inward,tangent],nav);
+   assert.ok(isWalkable(p,nav));
+  }
+  assert.ok(Math.abs(p[0]-3.75)<1e-8 && Math.abs(p[1]-(5+10*tangent))<1e-8);
+ }
+});
+test('a long glancing sweep catches a vertex even when both endpoints are clear',()=>{
+ const exhibit: Navigation={...nav,obstacles:[[[4,4],[6,4],[6,6],[4,6]]]};
+ const start: [number, number]=[1,6.24];
+ const unobstructed: [number, number]=[9,6.24];
+ assert.ok(isWalkable(start,exhibit) && isWalkable(unobstructed,exhibit));
+ const end=moveWithinBounds(start,[8,0],exhibit);
+ assert.ok(end[0]>4 && end[1]>unobstructed[1]+.1);
+ assert.ok(isWalkable(end,exhibit));
+});
+test('a sweep crosses overlapping walkable regions but stops at a clearance gap',()=>{
+ const room=(left:number,right:number):[number,number][]=>[[left,0],[right,0],[right,5],[left,5]];
+ const rooms:Navigation={...nav,obstacles:[],walkable:[room(0,5),room(4,10)]};
+ assert.deepEqual(moveWithinBounds([2,2],[6,0],rooms),[8,2]);
+ const gap=moveWithinBounds([2,2],[6,0],{...rooms,walkable:[room(0,5),room(4.7,10)]});
+ assert.ok(Math.abs(gap[0]-4.75)<1e-8);
+});
 test('sliding follows the rounded clearance around a convex corner',()=>{
  const exhibit: Navigation={...nav,obstacles:[[[4,4],[6,4],[6,6],[4,6]]]};
  let p: [number, number]=[3.75,5.95];

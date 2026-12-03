@@ -1,5 +1,5 @@
 'use client';
-import {useMemo,useState} from 'react';
+import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight} from 'lucide-react';
 import type {ResolvedScene} from '@/lib/campus-config';
 import CircularCarousel from './react-bits/CircularCarousel';
@@ -11,6 +11,72 @@ const shortTitle=(scene:ResolvedScene)=>scene.definition.title.replace('武汉�
 const status=(scene:ResolvedScene)=>scene.version?(scene.version.status==='production'?'模型可浏览':'测试模型可浏览'):scene.definition.availability==='pending'?'模型准备中':'三维暂不可用';
 const actionLabel=(scene:ResolvedScene)=>scene.version?'进入三维展示':'查看板块介绍';
 const destination=(scene:ResolvedScene)=>`/scenes/${scene.definition.id}`;
+const categoryLabel = (scene: ResolvedScene) =>
+ `${scene.definition.kind === 'indoor' ? '室内体验' : '室外风光'} · ${status(scene)}`;
+
+function CopyLine({as: Tag, values, current, className, summary = false}: {
+ as: 'p' | 'h3'; values: string[]; current: string; className?: string; summary?: boolean;
+}) {
+ const track = useRef<HTMLDivElement>(null);
+ const previous = useRef(current);
+
+ useLayoutEffect(() => {
+  const last = previous.current;
+  previous.current = current;
+  if (last === current || !track.current) return;
+
+  const nodes = Array.from(track.current.children) as HTMLElement[];
+  const incoming = nodes.find(node => node.textContent === current);
+  // Capture the visible text before cancelling an interrupted handoff.
+  const layers = nodes.map(node => {
+   const animations = node.getAnimations();
+   const computed = animations.length ? getComputedStyle(node) : null;
+   return {
+    node,
+    animations,
+    opacity: computed ? Number(computed.opacity) : Number(node.textContent === last),
+    transform: computed?.transform ?? 'none'
+   };
+  });
+  const outgoing = layers.find(layer => layer.opacity > 0);
+  layers.forEach(layer => layer.animations.forEach(animation => animation.cancel()));
+  if (!incoming || typeof incoming.animate !== 'function' ||
+   window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const compact = window.matchMedia('(max-width: 700px)').matches;
+  const enterDuration = compact ? (summary ? 135 : 130) : (summary ? 165 : 160);
+  const easing = 'cubic-bezier(.2,.7,.25,1)';
+  if (outgoing?.node === incoming) {
+   incoming.animate([
+    {opacity: outgoing.opacity, transform: outgoing.transform},
+    {opacity: 1, transform: 'translateY(0)'}
+   ], {duration: enterDuration, easing});
+   return;
+  }
+  const exit = outgoing ? (compact ? 70 : 90) : 0;
+  outgoing?.node.animate([
+   {opacity: outgoing.opacity, transform: outgoing.transform},
+   {opacity: 0, transform: `translateY(-${compact ? 2 : 4}px)`}
+  ], {duration: exit, easing: 'ease-in'});
+
+  const lift = (summary ? 6 : 8) * (compact ? 0.5 : 1);
+  incoming.animate([
+   {opacity: 0, transform: `translateY(${lift}px)`},
+   {opacity: 1, transform: 'translateY(0)'}
+  ], {
+   delay: exit + (summary ? (compact ? 25 : 35) : 0),
+   duration: enterDuration,
+   easing, fill: 'backwards'
+  });
+ }, [current, summary]);
+
+ return <div ref={track} className={styles.copyTrack}>
+  {Array.from(new Set(values)).map(value =>
+   <Tag key={value} className={className} aria-hidden={value !== current}>{value}</Tag>
+  )}
+ </div>;
+}
+
 export function SceneCards({scenes,showcase=false}:{scenes:ResolvedScene[];showcase?:boolean}) {
  const [active,setActive]=useState(0);
  const [selection,setSelection]=useState<{index:number;nonce:number}>();
@@ -31,6 +97,12 @@ export function SceneCards({scenes,showcase=false}:{scenes:ResolvedScene[];showc
   </div>
   <p className={styles.reelHint}>拖动卡片探索 · 点击封面聚焦</p>
   <div className={styles.reelControls}><button aria-label="上一个场景" onClick={()=>select(active-1)}><ArrowLeft size={18}/></button><div className={styles.reelTabs}>{scenes.map((item,index)=><button key={item.definition.id} aria-pressed={index===active} className={index===active?styles.reelTabActive:''} onClick={()=>select(index)}>{shortTitle(item)}</button>)}</div><button aria-label="下一个场景" onClick={()=>select(active+1)}><ArrowRight size={18}/></button></div>
-  <div className={styles.reelCopy} aria-live="polite"><p className={styles.kicker}>{d.kind==='indoor'?'室内体验':'室外风光'} · {status(scene)}</p><h3>{shortTitle(scene)}</h3><p>{d.summary}</p><SceneLink href={destination(scene)} className={`${styles.primaryButton} ${styles.linkButton}`}>{actionLabel(scene)} <ArrowRight data-scene-arrow aria-hidden="true" size={17}/></SceneLink>{d.poster==='/campus-scan-placeholder.jpg'&&<small>占位封面 · 正式照片待提供</small>}</div>
+  <div className={styles.reelCopy}>
+   <div aria-live="polite" aria-atomic="true">
+    <CopyLine as="p" className={styles.kicker} values={scenes.map(categoryLabel)} current={categoryLabel(scene)} />
+    <CopyLine as="h3" values={scenes.map(shortTitle)} current={shortTitle(scene)} />
+    <CopyLine as="p" className={styles.reelSummary} values={scenes.map(item => item.definition.summary)} current={d.summary} summary />
+   </div>
+   <SceneLink href={destination(scene)} className={`${styles.primaryButton} ${styles.linkButton}`}>{actionLabel(scene)} <ArrowRight data-scene-arrow aria-hidden="true" size={17}/></SceneLink>{d.poster==='/campus-scan-placeholder.jpg'&&<small>占位封面 · 正式照片待提供</small>}</div>
  </div>;
 }
